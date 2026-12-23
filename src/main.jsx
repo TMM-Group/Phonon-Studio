@@ -48,6 +48,7 @@ import {
   by,
   px,
   pxUrl,
+  originalRecord,
 } from "./catalog.js";
 import Export from "./Export.jsx";
 
@@ -512,6 +513,19 @@ function Docs({ m, s, api }) {
               : ""}
           </p>
           <p>{credit(s, m)}</p>
+          {originalRecord(s) && (
+            <p>
+              <a href={originalRecord(s)} target="_blank" rel="noreferrer">
+                {s.source === "DB" && !s.mdr && s.id !== "149"
+                  ? "Open the NIMS collection"
+                  : "View original record"}{" "}
+                <ExternalLink size={14} />
+              </a>
+              {s.source === "DB" &&
+                s.id !== "149" &&
+                " · Verify the material, phase and Rights field before publishing."}
+            </p>
+          )}
         </>
       )}
       <h3>Sources and reuse</h3>

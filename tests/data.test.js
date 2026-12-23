@@ -127,3 +127,24 @@ test("QE and CSV units and input validation", () => {
   assert.throws(() => table("0 0\n1 a", "bad.gp"));
   assert.match(pxUrl("2534"), /data_0002001-0003000\/mp-2534.html/);
 });
+
+test("Credits distinguish verified rights from a matching material ID", async () => {
+  const { credit, record, featured, originalRecord } =
+    await import("../src/catalog.js");
+  const index = json("index");
+  const find = (id) => record(index.find(([i, , s]) => i === id && s === "DB"));
+  const example = record(featured[1]);
+  assert.match(credit(example, {}), /CC BY 4.0/);
+  assert.match(originalRecord(example), /634c64a4/);
+  const bate = find("1000");
+  assert.match(originalRecord(bate), /bv73c496r$/);
+  assert.match(credit(bate, {}), /Verify the original NIMS Rights/);
+  const missing = record(["7", "Example", "DB"]);
+  assert.match(originalRecord(missing), /nims.4197$/);
+  assert.match(
+    credit(record(featured[2]), {}),
+    /materialsproject.org\/about\/terms/,
+  );
+  assert.doesNotMatch(credit(record(featured[2]), {}), /CC BY/);
+  assert.equal(originalRecord({ source: "file" }), null);
+});

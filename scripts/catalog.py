@@ -1,29 +1,56 @@
-"""Refresh the compact source index. Only individual selected records are fetched by the app."""
+"""Refresh public indexes and link records to the original rights notices."""
+import csv
+import gzip
+import json
+import re
+from io import TextIOWrapper
 from pathlib import Path
 from urllib.request import urlopen
-import re, json, gzip
+
 BASE = "https://henriquemiranda.github.io/phononwebsite/data/"
+NIMS = "https://raw.githubusercontent.com/atztogo/phonondb/main/mdr/phonondb/README.md"
+MANIFEST = "https://phonix-db.org/ver2026.03.28.1/tar/manifest.csv"
+OUT = Path(__file__).resolve().parents[1] / "public/data"
+
+
 def fetch(path):
-    with urlopen(BASE+path,timeout=45) as response:
+    with urlopen(BASE + path, timeout=60) as response:
         return json.load(response)
-def build(mp, ph):
-    records = [[str(e['id']),re.sub(r'(?<![0-9])1(?![0-9])','',e['name']),'MP'] for e in mp]
-    records += [[str(e['id']),e['name'],'DB'] for e in ph if e['file']==f"mp-{e['id']}.json.gz"]
-    print(len(records))
-    with gzip.open(Path(__file__).resolve().parents[1]/'public/data/index.json.gz','wt') as out:
-        json.dump(records,out,separators=(',',':'))
-if __name__ == '__main__':
-    build(fetch('mpdb/models.json'),fetch('phonondb2017/models.json'))
+
+
+def write(name, records):
+    payload = json.dumps(records, separators=(",", ":")).encode()
+    (OUT / (name + ".json.gz")).write_bytes(gzip.compress(payload, mtime=0))
+    print(name, len(records))
+
+
+def build(mp, ph, directory):
+    pairs = re.findall(
+        r"^\| (\d+) .*?mdr\.nims\.go\.jp/concern/datasets/([a-z0-9]+)",
+        directory, re.MULTILINE,
+    )
+    nims = dict(pairs)
+    if not pairs or len(nims) != len(pairs):
+        raise ValueError("Review the NIMS directory format or ambiguous links")
+    records = [
+        [str(e["id"]), re.sub(r"(?<![0-9])1(?![0-9])", "", e["name"]), "MP"]
+        for e in mp
+    ]
+    for entry in ph:
+        mpid = str(entry["id"])
+        if entry["file"] == f"mp-{mpid}.json.gz":
+            records.append([mpid, entry["name"], "DB", None, None, nims.get(mpid)])
+    print("Matched NIMS records", sum(len(r) == 6 and bool(r[5]) for r in records))
+    write("index", records)
 
 
 def phonix(rows):
-    with gzip.open(OUT/'phonix.json.gz','wt') as out:
-        json.dump([[r['public_id'][3:],r['calc_type']] for r in rows],out,separators=(',',':'))
+    write("phonix", [[r["public_id"][3:], r["calc_type"]] for r in rows])
 
 
-OUT = Path(__file__).resolve().parents[1]/'public/data'
-if __name__ == '__main__':
-    from csv import DictReader
-    from io import TextIOWrapper
-    with urlopen('https://phonix-db.org/ver2026.03.28.1/tar/manifest.csv',timeout=90) as response:
-        phonix(DictReader(TextIOWrapper(response)))
+if __name__ == "__main__":
+    with urlopen(NIMS, timeout=90) as response:
+        directory = response.read().decode()
+    build(fetch("mpdb/models.json"), fetch("phonondb2017/models.json"), directory)
+    with urlopen(MANIFEST, timeout=90) as response:
+        phonix(csv.DictReader(TextIOWrapper(response)))

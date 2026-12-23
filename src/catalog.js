@@ -23,7 +23,7 @@ export function pxUrl(id) {
   return px + "data_" + pad(end - 999) + "-" + pad(end) + "/mp-" + id + ".html";
 }
 export function record(row) {
-  const [id, formula, source, title, local] = row;
+  const [id, formula, source, title, local, mdr] = row;
   const url = local
     ? "data/" + local + ".json.gz"
     : source === "DB"
@@ -35,27 +35,39 @@ export function record(row) {
           id +
           ".json.gz"
         : null;
-  return { id, formula, source, title: title || sources[source], url };
+  return { id, formula, source, title: title || sources[source], url, mdr };
+}
+export function originalRecord(s) {
+  if (s.source === "PX") return s.id ? pxUrl(s.id) : px;
+  if (s.source === "MP")
+    return "https://materialsproject.org/materials/mp-" + s.id;
+  if (s.source !== "DB") return null;
+  if (s.id === "149")
+    return "https://mdr.nims.go.jp/datasets/634c64a4-2849-47ae-9011-f53d1cf6bcac";
+  return s.mdr
+    ? "https://mdr.nims.go.jp/concern/datasets/" + s.mdr
+    : "https://doi.org/10.48505/nims.4197";
 }
 export function credit(s, m) {
   const id = s.id ? "mp-" + s.id : "";
   const map = {
     PX: [
-      "M. Ohnishi et al., Phonix v2026.03.28.1, npj Comput. Mater. 12, 150 (2026). DOI 10.1038/s41524-026-02033-w.",
-      id ? pxUrl(s.id) : px,
+      "M. Ohnishi et al., Phonix v2026.03.28.1, npj Comput. Mater. 12, 150 (2026). DOI 10.1038/s41524-026-02033-w. Data supplied as is without warranty.",
+      originalRecord(s),
       by,
     ],
     MP: [
-      "Materials Project, Lawrence Berkeley National Laboratory. G. Petretto et al., Sci. Data 5, 180065 (2018). DOI 10.1038/sdata.2018.65.",
-      "https://materialsproject.org/materials/" + id,
+      "Materials Project, Lawrence Berkeley National Laboratory. A. Jain et al., DOI 10.1063/1.4812323. G. Petretto et al., Sci. Data 5, 180065 (2018). DOI 10.1038/sdata.2018.65.",
+      originalRecord(s),
       "https://materialsproject.org/about/terms",
     ],
     DB: [
       "A. Togo, PhononDB at NIMS, DOI 10.48505/nims.4197. Runtime conversion by H. P. C. Miranda et al.",
+      originalRecord(s),
       s.id === "149"
-        ? "https://mdr.nims.go.jp/datasets/634c64a4-2849-47ae-9011-f53d1cf6bcac"
-        : "https://doi.org/10.48505/nims.4197",
-      by,
+        ? by
+        : "Verify the original NIMS Rights statement before reuse. Where applicable, CC BY 4.0 " +
+          by,
     ],
     ML: [
       "Experimental strain regression trained on CHGNet v0.3.0 forces with Phonopy. B. Deng et al., Nat. Mach. Intell. 5, 1031 (2023). No NAC.",
