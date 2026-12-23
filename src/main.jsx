@@ -557,7 +557,9 @@ function Docs({ m, s, api }) {
         · G. Petretto et al. (2018), LBNL. Selected data fetched from AWS Open
         Data under{" "}
         <a href="https://materialsproject.org/about/terms">MP terms</a>. Verify
-        individual terms before redistribution.
+        batch terms, including <a href={by}>CC BY 4.0</a> where applicable.
+        Contact MP about acknowledgements before repackaging and publicly
+        redistributing its data.
       </p>
       <p>
         Include the creator, source, license and changes in your publication. No

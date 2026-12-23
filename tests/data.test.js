@@ -145,6 +145,9 @@ test("Credits distinguish verified rights from a matching material ID", async ()
     credit(record(featured[2]), {}),
     /materialsproject.org\/about\/terms/,
   );
-  assert.doesNotMatch(credit(record(featured[2]), {}), /CC BY/);
+  assert.match(
+    credit(record(featured[2]), {}),
+    /where applicable, CC BY 4.0 https:\/\/creativecommons.org/,
+  );
   assert.equal(originalRecord({ source: "file" }), null);
 });

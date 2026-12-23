@@ -59,7 +59,8 @@ export function credit(s, m) {
     MP: [
       "Materials Project, Lawrence Berkeley National Laboratory. A. Jain et al., DOI 10.1063/1.4812323. G. Petretto et al., Sci. Data 5, 180065 (2018). DOI 10.1038/sdata.2018.65.",
       originalRecord(s),
-      "https://materialsproject.org/about/terms",
+      "https://materialsproject.org/about/terms · Verify the data batch. Standard license where applicable, CC BY 4.0 " +
+        by,
     ],
     DB: [
       "A. Togo, PhononDB at NIMS, DOI 10.48505/nims.4197. Runtime conversion by H. P. C. Miranda et al.",
