@@ -1,0 +1,4 @@
+chgnet==0.4.2
+phonopy==4.14.0
+ase>=3.24
+seekpath>=2.1

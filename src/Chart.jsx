@@ -1,0 +1,352 @@
+import React, { useState, useMemo, useRef, useLayoutEffect } from "react";
+import { units } from "./data.js";
+export const themes = {
+  Journal: ["#fff", "#172134", "#d9dfe6", "#006598", "#c94926"],
+  Monochrome: ["#fff", "#000", "#dedede", "#111", "#111"],
+  "Colorblind safe": ["#fff", "#14202b", "#d6dde0", "#0072b2", "#d55e00"],
+  Viridis: ["#fff", "#161823", "#dadfe3", "#30678d", "#21918c"],
+  Studio: ["#0d141e", "#ebf0f9", "#354152", "#55ebc4", "#c298fc"],
+};
+export function useSize(ref) {
+  const [s, set] = useState([600, 420]);
+  useLayoutEffect(() => {
+    if (!ref.current) return;
+    const ro = new ResizeObserver(([e]) => {
+      if (e.contentRect.width)
+        set([
+          Math.round(e.contentRect.width),
+          Math.round(e.contentRect.height),
+        ]);
+    });
+    ro.observe(ref.current);
+    return () => ro.disconnect();
+  }, [ref]);
+  return s;
+}
+export function scale(m, unit, width, height, print = false) {
+  const u = units[unit],
+    small = width < 450;
+  const left = print ? 87 : small ? 54 : 70,
+    top = print ? 26 : 17,
+    right = width - (print ? 30 : 23),
+    bottom = height - (print ? 48 : 39);
+  let low = 0,
+    high = 0;
+  for (const f of m.freq) {
+    low = Math.min(f * u, low);
+    high = Math.max(f * u, high);
+  }
+  if (low > -(high || 1) * 0.00001) low = 0;
+  const step0 =
+    (high - low || 1) / Math.min(9, Math.max(4, Math.round(height / 45)));
+  const order = 10 ** Math.floor(Math.log10(step0));
+  const step =
+    order * [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((x) => x >= step0 / order);
+  const ymin = Math.floor(low / step) * step,
+    ymax = Math.ceil((high || (!low ? 1 : 0)) / step) * step;
+  const x = (i) =>
+    m.x.length === 1
+      ? (left + right) / 2
+      : left + ((right - left) * (m.x[i] - m.x[0])) / (m.x.at(-1) - m.x[0]);
+  const y = (v) => bottom - ((bottom - top) * (v - ymin)) / (ymax - ymin);
+  const ticks = Array.from(
+    { length: 1 + Math.round((ymax - ymin) / step) },
+    (_, i) => +(ymin + i * step).toPrecision(6),
+  );
+  const labels = [];
+  for (const [i, s] of [...m.labels].sort((a, b) => a[0] - b[0])) {
+    const prev = labels.at(-1);
+    if (prev && Math.abs(prev.x - x(i)) < 0.05) {
+      if (!prev.s.split(/[|/]/).includes(s))
+        prev.s = s.includes(prev.s) ? s : prev.s + "|" + s;
+    } else labels.push({ x: x(i), s });
+  }
+  if (!labels.length) {
+    const count = Math.min(5, m.q.length);
+    for (let i = 0; i < count; i++) {
+      const j = Math.round(((m.q.length - 1) * i) / Math.max(1, count - 1));
+      labels.push({ x: x(j), s: m.q.length === 1 ? "Γ" : m.x[j].toFixed(2) });
+    }
+  }
+  return { left, right, top, bottom, u, x, y, ticks, labels, small };
+}
+function line(m, b, g) {
+  let d = "";
+  for (const [a, end] of m.seg) {
+    for (let i = a; i < end; i++) {
+      const x = g.x(i),
+        y = g.y(m.freq[i * m.nb + b] * g.u);
+      if (end - a === 1) d += "M" + (x - 4) + " " + y + "h8";
+      else d += (i === a ? "M" : "L") + x.toFixed(3) + " " + y.toFixed(3);
+    }
+  }
+  return d;
+}
+export function Plot({
+  m,
+  unit,
+  theme = "Studio",
+  width,
+  height,
+  print = false,
+  weight = 2,
+  fonts = 19,
+  font = "DejaVu Sans",
+  show = [true, true],
+  onPick,
+  selection,
+}) {
+  const [bg, ink, grid, lo, hi] = themes[theme];
+  const g = useMemo(
+    () => scale(m, unit, width, height, print),
+    [m, unit, width, height, print],
+  );
+  const { left, right, top, bottom, u, x, y, ticks, labels, small } = g;
+  const fs = print ? fonts : small ? 12 : 14;
+  const [hover, setHover] = useState();
+  function point(e) {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const px = ((e.clientX - rect.left) * width) / rect.width,
+      py = ((e.clientY - rect.top) * height) / rect.height;
+    let q = 0,
+      l = 0,
+      h = m.q.length - 1;
+    while (l < h) {
+      const k = (l + h) >> 1;
+      if (x(k) < px) l = k + 1;
+      else h = k;
+    }
+    q = l > 0 && px - x(l - 1) < x(l) - px ? l - 1 : l;
+    let nearest = Infinity,
+      sel;
+    let start = q;
+    while (start > 0 && x(start - 1) === x(q)) start--;
+    for (let i = start; i < m.q.length && x(i) === x(q); i++)
+      for (let b = 0; b < m.nb; b++) {
+        if (!show[+(b >= 3)]) continue;
+        const dist = Math.abs(y(m.freq[i * m.nb + b] * u) - py);
+        if (dist < nearest) {
+          nearest = dist;
+          sel = { i, b };
+        }
+      }
+    return sel;
+  }
+  const paths = useMemo(
+    () => Array.from({ length: m.nb }, (_, b) => line(m, b, g)),
+    [m, g],
+  );
+  const current =
+    hover && hover.i < m.q.length && hover.b < m.nb ? hover : selection;
+  const value = current && m.freq[current.i * m.nb + current.b] * u;
+  const xp = current ? x(current.i) : 0,
+    yp = current ? y(value) : 0;
+  const tag = current ? value.toFixed(2) + " " + unit : "",
+    tw = tag.length * fs * 0.62 + 14;
+  let edge = -Infinity;
+  const visibleLabels = labels.map(({ x, s }, i) => {
+    const half = s.length * fs * 0.3;
+    if (
+      i !== labels.length - 1 &&
+      (x - half < edge + 3 || x + half > right - fs * 0.65)
+    )
+      return false;
+    edge = x + half;
+    return true;
+  });
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox={"0 0 " + width + " " + height}
+      width={width}
+      height={height}
+      fontSize={fs}
+      fontFamily={print ? font : "Inter Variable, sans-serif"}
+      role="img"
+      aria-label={"Phonon frequencies in " + unit}
+    >
+      {print && <rect width={width} height={height} fill={bg} />}
+      {ticks.map((t) => (
+        <g key={t}>
+          <path
+            d={"M" + left + " " + y(t) + "H" + right}
+            stroke={t === 0 ? ink : grid}
+            strokeWidth={t === 0 ? 1.15 : 0.8}
+            opacity={print && t !== 0 ? 0.45 : 1}
+          />
+          <path d={"M" + left + " " + y(t) + "h-5"} stroke={ink} />
+          <text x={left - 11} y={y(t) + fs * 0.34} fill={ink} textAnchor="end">
+            {t}
+          </text>
+        </g>
+      ))}
+      {labels.map(({ x, s }, i) => (
+        <g key={i}>
+          <path
+            d={"M" + x + " " + top + "V" + bottom}
+            stroke={print ? "#8e939c" : "#738194"}
+            strokeWidth={0.95}
+            strokeDasharray="4 5"
+          />
+          <path d={"M" + x + " " + bottom + "v5"} stroke={ink} />
+          {visibleLabels[i] && (
+            <text x={x} y={bottom + fs + 9} fill={ink} textAnchor="middle">
+              {s}
+            </text>
+          )}
+        </g>
+      ))}
+      <rect
+        x={left}
+        y={top}
+        width={right - left}
+        height={bottom - top}
+        fill="none"
+        stroke={ink}
+        strokeOpacity={print ? 1 : 0.58}
+        strokeWidth={print ? 1.6 : 1}
+      />
+      <text
+        transform={
+          "translate(" +
+          (print ? 26 : small ? 13 : 19) +
+          " " +
+          (top + bottom) / 2 +
+          ") rotate(-90)"
+        }
+        fill={ink}
+        fontWeight={print ? 400 : 500}
+        textAnchor="middle"
+        fontSize={fs + 1}
+      >
+        Frequency ({unit})
+      </text>
+      {paths.map(
+        (d, b) =>
+          show[+(b >= 3)] && (
+            <path
+              key={b}
+              d={d}
+              stroke={b < 3 ? lo : hi}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={print ? weight : m.nb > 60 ? 1.15 : 2.15}
+              fill="none"
+              strokeDasharray={
+                theme === "Monochrome" && b >= 3 ? "6 3" : undefined
+              }
+            />
+          ),
+      )}
+      {current && show[+(current.b >= 3)] && (
+        <g pointerEvents="none">
+          <path
+            d={"M" + xp + " " + top + "V" + bottom}
+            stroke="#ffdc52"
+            strokeWidth="1.4"
+            strokeDasharray="5 4"
+          />
+          <circle
+            cx={xp}
+            cy={yp}
+            r={5.7}
+            fill="#0d141e"
+            stroke="#ffdb46"
+            strokeWidth="2.1"
+          />
+          <circle cx={xp} cy={yp} r={2.7} fill="#ffdb46" />
+          <g
+            transform={
+              "translate(" +
+              (xp + tw + 10 < width ? xp + 10 : xp - tw - 10) +
+              " " +
+              Math.max(2, yp - 38) +
+              ")"
+            }
+          >
+            <rect
+              width={tw}
+              height="28"
+              rx="5"
+              fill="#171c1c"
+              stroke="#bfa644"
+            />
+            <text
+              x={tw / 2}
+              y="19"
+              textAnchor="middle"
+              fill="#ffe06a"
+              fontWeight="650"
+            >
+              {tag}
+            </text>
+          </g>
+        </g>
+      )}
+      {!print && (
+        <rect
+          x={left - 4}
+          width={right - left + 8}
+          y={top - 5}
+          height={bottom - top + 10}
+          fill="transparent"
+          style={{ cursor: "crosshair", touchAction: "none" }}
+          onPointerMove={(e) => {
+            const s = point(e);
+            if (e.buttons === 1) onPick(s);
+            setHover(s);
+          }}
+          onPointerLeave={() => setHover(null)}
+          onPointerDown={(e) => onPick(point(e))}
+          onPointerUp={() => setHover(null)}
+        />
+      )}
+    </svg>
+  );
+}
+export function Chart(props) {
+  const ref = useRef(),
+    [w, h] = useSize(ref),
+    [show, setShow] = useState([true, true]);
+  return (
+    <>
+      <div
+        ref={ref}
+        className="plot"
+        tabIndex="0"
+        aria-label="Use arrow keys to move along the dispersion"
+      >
+        <Plot
+          {...props}
+          width={Math.max(200, w)}
+          height={Math.max(180, h)}
+          show={show}
+        />
+      </div>
+      <div className="legend">
+        {["Acoustic", "Optical"].map((s, i) =>
+          i && props.m.nb < 4 ? null : (
+            <button
+              key={s}
+              aria-pressed={show[i]}
+              title={
+                i
+                  ? "Branches 4 and above by index"
+                  : "First three branches by index"
+              }
+              onClick={() => {
+                const a = [...show];
+                a[i] = !a[i];
+                if (!a.some(Boolean)) a[1 - i] = true;
+                setShow(a);
+              }}
+            >
+              <i style={{ background: i ? "#c298fc" : "#55ebc4" }} />
+              {s}
+            </button>
+          ),
+        )}
+      </div>
+    </>
+  );
+}
