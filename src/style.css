@@ -644,6 +644,11 @@ dialog::backdrop {
   background: #02060cb3;
   backdrop-filter: blur(5px);
 }
+/* Keep the library responsive on software renderers and high-DPI screens. */
+dialog.wide::backdrop {
+  background: #02060cd9;
+  backdrop-filter: none;
+}
 dialog.wide {
   width: min(735px, 94vw);
 }

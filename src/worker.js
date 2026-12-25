@@ -4,17 +4,13 @@ const progress = (value) => postMessage({ progress: value });
 self.onmessage = async ({ data: request }) => {
   try {
     if (request.load) {
-      let { file, url, strain } = request;
-      if (!file) {
-        const response = await fetch(url, { credentials: "omit" });
-        if (!response.ok)
-          throw Error(
-            "Data source returned HTTP " +
-              response.status +
-              ". Try a different record or a local file.",
-          );
-        file = await response.blob();
-      }
+      const { strain } = request;
+      const file = request.sample
+        ? new Blob([
+            Uint8Array.from(atob(__GAAS_GZIP__), (c) => c.charCodeAt(0)),
+          ])
+        : request.file;
+      if (!file) throw Error("No phonon data received.");
       const name = file.name || "data.json.gz";
       if (/\.tar\.gz$/i.test(name))
         data = await parseJson(await archive(file), undefined, progress);

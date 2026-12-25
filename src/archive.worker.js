@@ -11,12 +11,15 @@ self.onmessage = async ({ data }) => {
   const timer = setTimeout(() => controller.abort(), 20000);
   job = { key, controller };
   try {
-    const res = await fetch(url, {
+    const options = {
       signal: controller.signal,
       credentials: "omit",
       priority: prefetch ? "low" : "high",
       cache: "force-cache",
-    });
+    };
+    let res = await fetch(url, options);
+    if (res.status === 404 && data.fallback)
+      res = await fetch(data.fallback, options);
     if (!res.ok) throw Error("HTTP " + res.status);
     const bytes = new Uint8Array(await res.arrayBuffer());
     if (bytes.byteLength > 12 * 1024 * 1024) throw Error("Record too large");

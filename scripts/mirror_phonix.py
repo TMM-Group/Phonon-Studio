@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 import sys
 
-LIMIT = 500 * 1024 * 1024
+LIMIT = 800 * 1024 * 1024
 
 
 def mirror(root, dist, limit=LIMIT):

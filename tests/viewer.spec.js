@@ -226,3 +226,44 @@ test("Cancelling a slow archive keeps the current material, then permits a new p
   await expect(page.locator(".material strong")).toHaveText("S");
   await expect(page.locator(".status.error")).toHaveCount(0);
 });
+
+test("Starter spectrum is bundled and a repeated PhononDB choice reuses its download", async ({
+  page,
+}) => {
+  const files = [];
+  page.on("request", (r) => {
+    if (/\/(si|phonix-gaas)\.json\.gz/.test(r.url())) files.push(r.url());
+  });
+  await page.route("**/phonix-gaas.json.gz", (route) => route.abort());
+  // Vite preview sets no-cache. Reproduce the public Pages response here.
+  await page.route("**/si.json.gz", (route) =>
+    route.fulfill({
+      path: "public/data/si.json.gz",
+      contentType: "application/gzip",
+      headers: { "Cache-Control": "max-age=600" },
+    }),
+  );
+  await page.route("https://raw.githubusercontent.com/**", (route) =>
+    route.abort(),
+  );
+  await page.goto("/");
+  await expect(page.locator("footer")).toContainText("178 q points");
+  for (const [db, formula, id] of [
+    ["PhononDB", "Si", 149],
+    ["Phonix", "GaAs", 2534],
+    ["PhononDB", "Si", 149],
+  ]) {
+    await page.getByRole("button", { name: "Data library" }).click();
+    await page
+      .getByLabel("Database", { exact: true })
+      .selectOption({ label: db });
+    await page
+      .getByPlaceholder("Formula, MP ID or space group")
+      .fill("mp-" + id);
+    await page.locator(".record").first().click();
+    await expect(page.locator(".material strong")).toHaveText(formula);
+    await expect(page.locator(".status.error")).toHaveCount(0);
+  }
+  expect(files).toHaveLength(1);
+  expect(files[0]).toContain("/si.json.gz");
+});

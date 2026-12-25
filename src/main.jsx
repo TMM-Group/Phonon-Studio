@@ -7,6 +7,7 @@ import {
   isBand,
 } from "./library.js";
 import { warmReader, suggest, readArchive, cancelArchive } from "./archive.js";
+import { modeFile } from "./modeFile.js";
 import { CellLine, CellDetails, Group, useSymmetry } from "./Cell.jsx";
 import { groupAt } from "./symmetry.js";
 import Phonix from "./Phonix.jsx";
@@ -243,6 +244,21 @@ function Library({ load, open }) {
   );
   const start =
     Math.min(page, Math.max(0, Math.ceil(result.length / 8) - 1)) * 8;
+  // A single exact match is often chosen with the keyboard or a tap,
+  // without any pointer hover. Only warm its small archive file.
+  const exactUrl =
+    result.length === 1 &&
+    !detail &&
+    (query.trim().toLowerCase() === result[0].base ||
+      query.trim().toLowerCase() === result[0].lower) &&
+    result[0][7] === "archive"
+      ? result[0].archive.url
+      : null;
+  useEffect(() => {
+    if (!exactUrl) return;
+    suggest(exactUrl, 175);
+    return () => suggest(null);
+  }, [exactUrl]);
   function openRecord(target) {
     const group = groupAt(groups, target.source, target.id);
     load({ ...target, catalogGroup: group?.number ? group : null });
@@ -632,12 +648,15 @@ function App() {
     [vector, setVector] = useState(null);
   const api = useRef(null),
     loading = useRef(null),
+    transfer = useRef(null),
     active = useRef(null),
     req = useRef(0);
   const { m, s } = state;
   const symmetry = useSymmetry(m);
   const set = (k, v) => change((prev) => ({ ...prev, [k]: v }));
   const cancel = (keepPrefetch = false) => {
+    transfer.current?.abort();
+    transfer.current = null;
     loading.current?.terminate();
     if (keepPrefetch !== true) cancelArchive();
     loading.current = null;
@@ -701,16 +720,29 @@ function App() {
       else if (data.key === req.current && w === active.current)
         setVector({ vector: data.vector, q: data.q });
     };
-    w.postMessage({
-      load: true,
-      file: source.file,
-      url: source.url ? new URL(source.url, document.baseURI).href : null,
-      strain: source.strain,
-    });
+    // Fetch immediately while the browser starts the parser worker.
+    // Blob cloning preserves a file-backed representation for large inputs.
+    const controller = new AbortController();
+    transfer.current = controller;
+    modeFile(source, controller.signal)
+      .then((file) => {
+        if (loading.current !== w || controller.signal.aborted) return;
+        transfer.current = null;
+        w.postMessage({
+          load: true,
+          file,
+          sample: file === null,
+          strain: source.strain,
+        });
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted) fail(e.message);
+      });
   }, []);
   useEffect(() => {
     load(record(featured[0]));
     return () => {
+      transfer.current?.abort();
       loading.current?.terminate();
       active.current?.terminate();
     };
@@ -763,14 +795,16 @@ function App() {
       title: file.name,
     });
   };
+  // Opening the library must not redraw an unchanged static supercell.
+  const playing =
+    !!m?.vectors &&
+    p.play &&
+    wide !== "plot" &&
+    !busy &&
+    (!modal || modal === "Export");
   const viewing = useMemo(
-    () => ({
-      ...p,
-      theme: appearance.theme,
-      play:
-        p.play && wide !== "plot" && !busy && (!modal || modal === "Export"),
-    }),
-    [p, modal, appearance.theme, wide, !!busy],
+    () => ({ ...p, theme: appearance.theme, play: playing }),
+    [p, appearance.theme, playing],
   );
   const modeTitle = "Mode " + (b + 1) + " / " + m?.nb;
   const reps = p.reps.join(" × ");

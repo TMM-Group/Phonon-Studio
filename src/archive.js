@@ -76,7 +76,15 @@ function request(url, prefetch = false) {
     reject = no;
   });
   pending = { url, key, promise, resolve, reject, prefetch };
-  w.postMessage({ key, url, prefetch });
+  // A cached catalog can outlive the Pages snapshot it references.
+  // Branch records moved outside the mirror still have their original hash.
+  const path = new URL(url);
+  const id = path.pathname.match(/\/(\d+(?:-volrelax)?)\.psb$/)?.[1];
+  const fallback =
+    id && parseInt(id, 10) > 3000
+      ? archiveUrl(id, { 4: path.searchParams.get("v") }, false)
+      : null;
+  w.postMessage({ key, url, prefetch, fallback });
   return promise;
 }
 export function cancelArchive() {
