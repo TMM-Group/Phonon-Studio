@@ -170,7 +170,7 @@ test("Each Phonix row has a formula and unique archive matches retain their volu
   assert.equal(info["19-volrelax"][1], "19-2");
   // The DOS key from the summary must never select the tar file.
   const verified = json("archive-index");
-  assert.equal(Object.keys(verified).length, 625);
+  assert.equal(Object.keys(verified).length, 626);
   for (const [id, key] of Object.entries({
     19: "19-2",
     "19-volrelax": "19",
@@ -196,6 +196,12 @@ test("Each Phonix row has a formula and unique archive matches retain their volu
     if (id === "7") {
       assert.equal(m.nb, 18);
       assert.equal(m.q.length, 280);
+    }
+    if (id === "1300570") {
+      assert.deepEqual(verified[id].slice(0, 3), ["1300570", 80, "kappa"]);
+      assert.equal(m.nb, 36);
+      assert.equal(m.q.length, 418);
+      assert.deepEqual(m.types, ["Ba", "Ba", "W", "W", ...Array(8).fill("O")]);
     }
     if (id === "1022") {
       assert.equal(m.nb, 9);
@@ -285,6 +291,13 @@ test("Symmetry and conventional metrics from the loaded cell, independent of cat
     module_or_path: read("node_modules/@spglib/moyo-wasm/moyo_wasm_bg.wasm"),
   });
   const { m } = await parseJson(json("phonix-gaas"));
+  const cell = unpack(read("public/data/archive/1300570.psb")).cell;
+  assert.equal(analyzeInput(analyze_cell, cell).number, 88);
+  assert.equal(
+    analyzeInput((s, _, setting) => analyze_cell(s, 1e-5, setting), cell)
+      .number,
+    80,
+  );
   const g = analyzeInput(analyze_cell, m);
   assert.equal(g.number, 216);
   assert.equal(g.sites, 8);

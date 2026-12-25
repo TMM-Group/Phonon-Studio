@@ -4,7 +4,7 @@ import sys
 import zipfile
 from pathlib import Path
 
-from phonix_publish import prepare, DATA, index_bytes
+from phonix_publish import prepare, DATA, PLAN, index_bytes
 from tempfile import TemporaryDirectory
 
 
@@ -36,10 +36,25 @@ def bundle(folder, n, out):
 
 
 if __name__ == '__main__':
+    # Match by the verified input digest. The seed can contain nonadjacent batches.
+    known = {digest: (int(name[5:12]) - 1) // 1000 + 1
+             for name, _, digest in PLAN['files']}
+    folders = {}
+    for arg in sys.argv[1:]:
+        folder = Path(arg)
+        audit = json.loads((folder / 'audit.json').read_bytes())
+        number = known.get(audit['sha256'])
+        if not number or number in folders:
+            raise SystemExit('Unknown or repeated Phonix batch: ' + arg)
+        folders[number] = folder
+    existing = {int(path.name.split('-')[0]) for path in
+                (DATA.parent.parent / 'datasets' / 'phonix').glob('*-audit.json')}
+    if not folders or existing - folders.keys():
+        raise SystemExit('Supply every seed batch. Missing: ' + str(sorted(existing - folders.keys())))
     merged = {}
     with TemporaryDirectory() as tmp:
-        for number, folder in enumerate(sys.argv[1:],1):
-            rows = bundle(Path(folder),number,Path(tmp)/str(number))
+        for number, folder in sorted(folders.items()):
+            rows = bundle(folder,number,Path(tmp)/str(number))
             print('Packaged',len(rows), 'records in batch', number,flush=True)
             merged.update(rows)
     (DATA/'archive-index.json.gz').write_bytes(index_bytes(merged))

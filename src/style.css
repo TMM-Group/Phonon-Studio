@@ -1663,7 +1663,7 @@ pre,
   white-space: nowrap;
 }
 .back,
-.pxdetail h3 small {
+:is(.pxdetail, .pxdos) h3 small {
   color: var(--muted);
   font-size: 13px;
   font-weight: 450;
@@ -1674,25 +1674,39 @@ pre,
   height: 15px;
   vertical-align: middle;
 }
-.pxdetail h3 {
+:is(.pxdetail, .pxdos) h3 {
+  overflow-wrap: anywhere;
   margin: 12px 0;
   font-size: 17px;
 }
-.pxdetail h3 small {
+:is(.pxdetail, .pxdos) h3 small {
   padding-left: 5px;
 }
-.pxdetail iframe,
-.pxplot {
-  width: 100%;
-  border: none;
-  border-radius: 9px;
-  margin: 10px 0;
-  object-fit: contain;
-  max-height: 380px;
+.pxdetail .between {
+  flex-wrap: wrap;
+  margin-bottom: 16px;
 }
-.pxdetail iframe {
-  height: 360px;
-  background: #fff;
+.pxdetail > p,
+.pxdos > .explain,
+.pxalternates > .explain {
+  margin: 6px 0 10px;
+}
+.pxdetail > .pxdos,
+.pxalternates {
+  margin-top: 16px;
+  padding-top: 3px;
+  border-top: 1px solid var(--border);
+}
+.pxdos > .explain {
+  font-size: 12px;
+}
+.pxdetail .pxfeedback {
+  padding: 9px 12px;
+  margin: 12px 0 0;
+  background: var(--input);
+  border-left: 3px solid var(--note);
+  border-radius: 4px;
+  font-size: 13px;
 }
 .dosplot {
   background: var(--input);
@@ -1700,6 +1714,7 @@ pre,
   border-radius: 9px;
 }
 .dosplot svg {
+  display: block;
   width: 100%;
 }
 .pxactions {
@@ -1732,8 +1747,15 @@ pre,
   font-size: 13px;
   color: var(--note);
 }
-.archiveNotice .inline {
+.archiveLinks {
   margin-left: auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  flex: 0 0 auto;
+  gap: 16px;
+}
+.archiveLinks .inline {
   font-size: 13px;
 }
 main:has(.archiveNotice) .workspace {
@@ -1784,7 +1806,7 @@ main:has(.archiveNotice) .workspace {
     flex: 1;
     min-width: 75%;
   }
-  .archiveNotice .inline {
+  .archiveLinks {
     margin-left: 26px;
   }
 }
@@ -1836,6 +1858,16 @@ main:has(.archiveNotice) .workspace {
   font-size: clamp(12px, 0.95vw, 15px);
   color: var(--sub);
   font-variant-numeric: tabular-nums;
+}
+.cellGroups {
+  display: grid;
+  line-height: 1.4;
+  flex-shrink: 0;
+}
+.cellGroups .reportedGroup {
+  color: var(--note);
+  font-size: 0.95em;
+  white-space: nowrap;
 }
 .cellLine .sglabel {
   font-weight: 630;
@@ -2065,8 +2097,23 @@ dialog.wide {
 .recordline .rowSource small {
   font-size: 11.5px;
 }
-.pxactions {
-  flex-wrap: wrap;
+@media (max-width: 480px) {
+  .pxactions .btn {
+    flex: 1 1 auto;
+    min-height: 40px;
+    padding: 0 8px;
+  }
+  .pxdetail h3 small {
+    display: block;
+    margin-top: 5px;
+    padding-left: 0;
+  }
+  .dosplot {
+    padding: 5px;
+  }
+  .dosplot svg text {
+    font-size: 17px;
+  }
 }
 @media (max-width: 720px) {
   .filters {

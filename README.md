@@ -1,16 +1,35 @@
 # Phonon Studio
 
-[Open the visualizer](https://tmm-group.github.io/Phonon-Studio/) · [Data, licenses and citations](DATA.md) · [Phononwebsite](https://github.com/henriquemiranda/phononwebsite)
+[Open the visualizer](https://tmm-group.github.io/Phonon-Studio/) · [Import a calculation](#input-formats) · [Predict phonons](#predict-from-a-structure) · [Data, licenses and citations](DATA.md)
 
-An English-language phonon workbench for GitHub Pages. Start with the Phonix GaAs calculation, select a branch and q point, then rotate the crystal to inspect the atomic motion. Drop a local calculation into the workspace to explore your own data. Local files stay in your browser.
+Inspired by Henrique Miranda’s [Phononwebsite](https://github.com/henriquemiranda/phononwebsite), TMM Group developed Phonon Studio to connect phonon dispersion curves with atomic motion. Select a branch and a q point to see how atoms vibrate when eigenvectors are available. You can also search public calculations, explore large supercells and prepare figures for publication.
+
+## What Phonon Studio adds
+
+| Task | How Studio helps |
+| --- | --- |
+| Find a calculation | Search Phonix, PhononDB and Materials Project together by formula, MP ID or space group. Filter for dispersions, full vibrational modes or density of states (DOS). |
+| Explore large supercells | WebGL draws repeated atoms and bonds on the GPU. Studio loads one archived dispersion at a time and caches recent selections so you can switch back quickly. |
+| Check the crystal structure | Inspect the space group and lattice parameters beside the crystal. Compare the input and conventional cells, and check the detected symmetry against the database assignment. |
+| Study the effect of strain | Explore 16 crystals at seven strains using force constants computed with CHGNet, MACE-MP-0b3 or NEP89. A [local workflow](#predict-from-a-structure) handles your own structures. |
+| Prepare a figure | Export vector SVG or PDF at 90 or 180 mm, choose a high-resolution PNG or save the underlying branch frequencies as CSV. Figure styles are independent of the interface theme. |
+
+Studio reuses Phononwebsite’s dynamical matrix code under the [BSD 3-Clause license](public/phononwebsite-LICENSE.txt). See the [software credits](DATA.md#figures-models-and-software) for the upstream revision and dependencies.
+
+## Try it with two crystals
+
+1. **GaAs** opens with eigenvectors. Choose a branch and a q point, rotate the crystal and adjust the vibration amplitude.
+2. **BaWO₄** is bundled as a dispersion example. Open **Data library**, search for `mp-1300570` and select the Phonix record. Explore 36 branches across 418 q points, then choose **View DOS**. This archive contains frequencies and a static structure. Animation requires eigenvectors.
+
+You can also drop a [supported calculation](#input-formats) into the viewer. Your local files stay in your browser.
 
 ## Use the viewer
 
 - Click or drag on the dispersion. Left and right step through q points, up and down change modes, and Space toggles playback. Click the mode number for exact indices. Drag the structure to orbit, scroll to zoom, double-click to reset.
 - **Appearance** switches between Dark, Light, Dusk, Paper and the system preference. Your choice stays on this device. Figure colors are selected separately.
-- **Data library** lists 39,577 calculations across three sources. Search by formula, MP ID, group symbol such as `F-43m`, or group number such as `#216`. Select the row to stay in Studio. Only the separate source icon opens Phonix. Materials Project and PhononDB files are requested from their hosts on demand, subject to availability and CORS.
-- **Phonix** lists 28,094 catalog entries. Verified dispersions appear first. Choose **Bands only** to hide summaries, **Archive bands** for the historical calculations or **Full modes** for bundled interactive examples. The default GaAs example uses the revised release. The archive filter selects its older calculation. **DOS only** opens the available density of states and, where possible, links to independent calculations in other databases. Check the phase, path and calculation settings when comparing them.
-- **Archive coverage** grows as the [data workflow](https://github.com/TMM-Group/Phonon-Studio/actions/workflows/archive.yml) processes the [Hugging Face release](https://huggingface.co/datasets/phonix-db/phonix-full). The Phonix list displays the current count. The first three verified batches include 625 catalog matches. Further data are indexed from the public `phonix-data` branch. Only one small record is loaded per selection. See [data notices](DATA.md) before using historical calculations for research.
+- **Data library** lists 39,577 calculations across three sources. Search by formula, MP ID, group symbol such as `F-43m`, or group number such as `#216`. Select the row to stay in Studio. The external link opens the source in a separate tab. Materials Project and PhononDB files are requested from their hosts on demand, subject to availability and CORS.
+- **Phonix** lists 28,094 catalog entries. Verified dispersions appear first. Choose **Bands only** to hide summaries, **Archive bands** for the historical calculations or **Full modes** for bundled interactive examples. The default GaAs example uses the revised release. The archive filter selects its older calculation. **View DOS** appears on archive dispersions when the DOS entry matches the archive ID and has no conflicting space group. **DOS only** displays a summary directly in Studio and, where available, links to independent calculations for the same MP ID. **Check revised modes** requests an optional file from Phonix. The DOS plot stays visible if the request fails. Check the phase, path and calculation settings when comparing them.
+- **Archive coverage** grows as the [data workflow](https://github.com/TMM-Group/Phonon-Studio/actions/workflows/archive.yml) processes the [Hugging Face release](https://huggingface.co/datasets/phonix-db/phonix-full). The Phonix list displays the current count. The site bundles 626 dispersions from batches 1–3 and 1301. Further data are indexed from the public `phonix-data` branch. Only one small record is loaded per selection. See [data notices](DATA.md) before using historical calculations for research.
 - **Filters** include fixed volume, volume relaxed, multiple sources and imaginary modes. The last filter checks for a frequency below −0.1 cm⁻¹ on an archived path. It is a search aid. An unobserved instability can exist elsewhere in the Brillouin zone. Exact element symbols such as `Co` search by species.
 - **Structure details** opens from the line directly below the crystal title. Read the conventional lattice there and compare its cell lengths, angles, site count and volume with the input cell in the dialog. Symmetry uses the undistorted sites in the source structure and is independent of playback, rotation and supercell display. Moyo runs in a separate WebAssembly worker with a starting tolerance of 0.001 Å. For inputs over 2,048 sites, a timeout or failed identification, the viewer shows the original cell parameters. The library's groups are source metadata or precomputed estimates. See [provenance and exceptions](DATA.md).
 - **Export** provides SVG and vector PDF with 90 or 180 mm widths, PNG at 300 or 600 dpi, and 1200 dpi at 90 mm. Choose Journal, Monochrome, Colorblind safe, Viridis or Studio. Download a crystal image with transparent or solid background, a 5-second WebM where supported, or a CSV of frequencies in THz with a segment column for disconnected paths. Copy the citation before publication. Export uses all branches and omits the interactive marker.
@@ -109,7 +128,7 @@ python scripts/symmetry.py summary.parquet nims.md ../group-cache
 
 ### Rebuild the historical dispersions
 
-The manifest in `scripts/phonix-batches.json` pins the Hugging Face revision, byte sizes and LFS SHA-256 hashes. Use Python 3.11+ for the archive tools. With the first three original tarballs in your current directory, reproduce the seed with
+The manifest in `scripts/phonix-batches.json` pins the Hugging Face revision, byte sizes and LFS SHA-256 hashes. Use Python 3.11+ for the archive tools. Place the original tarballs for batches 1, 2, 3 and 1301 in your current directory. To rebuild the bundled dispersions, run
 
 ```sh
 python3 - <<'PYTHON'
@@ -117,11 +136,14 @@ from pathlib import Path
 from scripts.build_phonix_bands import build
 import json
 batches = json.loads(Path('scripts/phonix-batches.json').read_text())
-for i, (name, size, sha) in enumerate(batches['files'][:3], 1):
+for name, size, sha in batches['files']:
+    i = (int(name[5:12]) - 1) // 1000 + 1
+    if i not in {1, 2, 3, 1301}:
+        continue
     assert Path(name).stat().st_size == size
     build(Path(name), Path('tmp') / str(i), sha256=sha)
 PYTHON
-python3 scripts/bundle_phonix.py tmp/1 tmp/2 tmp/3
+python3 scripts/bundle_phonix.py tmp/1 tmp/2 tmp/3 tmp/1301
 npm test
 ```
 

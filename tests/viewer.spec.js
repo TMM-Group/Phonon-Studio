@@ -120,6 +120,9 @@ test("Missing upstream files keep the user in the library and distinguish DOS fr
   await expect(page.locator(".pxdetail")).toContainText("DOS only");
   await page.getByRole("button", { name: "Check revised modes" }).click();
   await expect(page.locator(".pxdetail")).toContainText("did not return");
+  await expect(page.locator(".dosplot svg")).toBeVisible();
+  await expect(page.locator("iframe")).toHaveCount(0);
+  await expect(page.locator(".pxdetail")).not.toContainText("Embedded viewer");
   await page.getByRole("button", { name: "Results", exact: true }).click();
   await expect(page.locator(".record b").first()).toHaveText("LiSn(PO₃)₃");
   expect(context.pages()).toHaveLength(1);
@@ -266,4 +269,76 @@ test("Starter spectrum is bundled and a repeated PhononDB choice reuses its down
   }
   expect(files).toHaveLength(1);
   expect(files[0]).toContain("/si.json.gz");
+});
+
+test("BaWO4 has local bands and a matching DOS even when external viewers are offline", async ({
+  page,
+  context,
+}) => {
+  await page.route("https://raw.githubusercontent.com/**", (r) => r.abort());
+  await page.route("https://phonix-db.org/**", (r) => r.abort());
+  const click = (name) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await page.goto("/");
+  await click("Appearance");
+  await click("Dusk");
+  await click("Data library");
+  await page
+    .getByLabel("Database", { exact: true })
+    .selectOption({ label: "Phonix" });
+  await page
+    .getByPlaceholder("Formula, MP ID or space group")
+    .fill("mp-1300570");
+  await expect(page.locator(".record b")).toHaveText("BaWO₄");
+  await expect(page.locator(".record .availability")).toHaveText("Bands");
+  await page.locator(".record b").click();
+  await expect(page.locator(".archiveNotice")).toContainText("mp-1300570");
+  await expect(page.locator("footer")).toContainText(
+    "418 q points · 36 branches",
+  );
+  await expect(page.locator(".plot svg path").first()).toBeAttached();
+  await expect(page.locator(".reportedGroup")).toContainText(
+    "Catalog I4₁ (80)",
+  );
+  await expect(page.locator(".sglabel")).toContainText("Detected I4₁/a (88)");
+  await click("Structure details");
+  await expect(page.locator(".details")).toContainText("0.001 Å");
+  await expect(page.locator(".details")).toContainText("I4₁ (80)");
+  await click("Close");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await click("View DOS");
+  await expect(page.locator(".pxdos")).toContainText("mp-1300570");
+  await expect(page.locator(".dosplot svg")).toBeVisible();
+  await expect(page.locator("iframe")).toHaveCount(0);
+  expect(
+    await page
+      .locator("dialog")
+      .evaluate((d) => d.scrollWidth <= d.clientWidth),
+  ).toBeTruthy();
+  await click("Close");
+  await expect(page.locator(".material strong")).toHaveText("BaWO₄");
+  expect(context.pages()).toHaveLength(1);
+});
+
+test("A failed summary can be retried without contacting the remote viewer", async ({
+  page,
+}) => {
+  await page.route("https://raw.githubusercontent.com/**", (r) => r.abort());
+  await page.route("**/data/dos/*", (r) => r.abort(), { times: 1 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Data library" }).click();
+  await page
+    .getByLabel("Database", { exact: true })
+    .selectOption({ label: "Phonix" });
+  await page
+    .getByPlaceholder("Formula, MP ID or space group")
+    .fill("mp-504211");
+  await page.locator(".record").first().click();
+  await page.getByRole("button", { name: "Retry DOS" }).click();
+  await expect(page.locator(".dosplot svg")).toBeVisible();
+  await expect(page.locator("iframe")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Open Phonix" })).toHaveAttribute(
+    "target",
+    "_blank",
+  );
 });

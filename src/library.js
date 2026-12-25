@@ -77,6 +77,9 @@ export async function buildCatalog(
           source: "PX",
           title: variant(id) + " · Phonix archive",
           archiveId: archive[0],
+          // Summary and full tar variants may refer to different relaxations.
+          hasDos:
+            meta[1] === archive[0] && (!meta[2] || meta[2] === archive[1]),
           spaceGroup: archive[1],
           url: archiveUrl(id, archive, local),
         };

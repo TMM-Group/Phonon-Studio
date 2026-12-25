@@ -10,7 +10,7 @@ import { warmReader, suggest, readArchive, cancelArchive } from "./archive.js";
 import { modeFile } from "./modeFile.js";
 import { CellLine, CellDetails, Group, useSymmetry } from "./Cell.jsx";
 import { groupAt } from "./symmetry.js";
-import Phonix from "./Phonix.jsx";
+import Phonix, { DensityOfStates } from "./Phonix.jsx";
 import { variant, subscript, unreliablePath } from "./catalog";
 import Models from "./Models.jsx";
 import React, {
@@ -263,16 +263,19 @@ function Library({ load, open }) {
     const group = groupAt(groups, target.source, target.id);
     load({ ...target, catalogGroup: group?.number ? group : null });
   }
-  if (detail)
+  if (detail) {
+    const records = catalog.byId.get(detail.base);
+    const latest = records.find((r) => r[2] === "PX" && r[0] === detail[0]);
     return (
       <Phonix
-        row={detail}
+        row={latest || detail}
         close={() => setDetail(null)}
         load={openRecord}
         group={groupAt(groups, "PX", detail[0])}
-        alternates={catalog.byId.get(detail.base).filter((r) => r[2] !== "PX")}
+        alternates={records.filter((r) => r[2] !== "PX")}
       />
     );
+  }
   return (
     <>
       <div className="filters">
@@ -882,9 +885,22 @@ function App() {
                     ? " Verify high-symmetry labels for this space group."
                     : ""}
                 </span>
-                <button className="inline" onClick={() => open("Import data")}>
-                  Import modes
-                </button>
+                <div className="archiveLinks">
+                  {s.hasDos && (
+                    <button
+                      className="inline"
+                      onClick={() => open("Phonon density of states")}
+                    >
+                      View DOS
+                    </button>
+                  )}
+                  <button
+                    className="inline"
+                    onClick={() => open("Import data")}
+                  >
+                    Import modes
+                  </button>
+                </div>
               </div>
             )}
             {!s.archiveId &&
@@ -917,7 +933,12 @@ function App() {
                     </Icon>
                     {full("crystal")}
                   </div>
-                  <CellLine m={m} result={symmetry} open={open} />
+                  <CellLine
+                    m={m}
+                    result={symmetry}
+                    open={open}
+                    catalog={s.catalogGroup}
+                  />
                   <Crystal m={m} p={viewing} vector={vector} api={api} />
                   <div className="panelbottom player">
                     {m.vectors ? (
@@ -1139,9 +1160,18 @@ function App() {
         <Modal
           title={modal}
           close={() => open("")}
-          wide={modal === "Data library"}
+          wide={
+            modal === "Data library" || modal === "Phonon density of states"
+          }
         >
           {modal === "Data library" && <Library load={load} open={open} />}
+          {modal === "Phonon density of states" && s?.hasDos && (
+            <DensityOfStates
+              id={s.id}
+              archiveId={s.archiveId}
+              formula={s.formula}
+            />
+          )}
           {modal === "Import data" && <Import choose={choose} />}
           {modal === "ML prediction" && (
             <Models

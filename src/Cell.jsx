@@ -44,7 +44,8 @@ export function Group({ number }) {
     </>
   );
 }
-export function CellLine({ m, result, open }) {
+export function CellLine({ m, result, open, catalog }) {
+  const differs = catalog?.number && result && result.number !== catalog.number;
   const val = result?.conventional || parameters(m.lattice);
   return (
     <button
@@ -53,13 +54,24 @@ export function CellLine({ m, result, open }) {
       onClick={() => open("Structure details")}
       title="Inspect space group and cell parameters"
     >
-      <span className="sglabel">
-        {result ? (
-          <Group number={result.number} />
-        ) : result === undefined ? (
-          "Analyzing…"
-        ) : (
-          "Input cell"
+      <span className="cellGroups">
+        <span className="sglabel">
+          {result ? (
+            <>
+              {differs ? "Detected " : ""}
+              <Group number={result.number} />
+            </>
+          ) : result === undefined ? (
+            "Analyzing…"
+          ) : (
+            "Input cell"
+          )}
+        </span>
+        {differs && (
+          <span className="reportedGroup">
+            {catalog.reference ? "Reference" : "Catalog"}{" "}
+            <Group number={catalog.number} />
+          </span>
         )}
       </span>
       <span className="brief">{conciseCell(val)}</span>
@@ -125,8 +137,8 @@ export function CellDetails({ m, s, result }) {
       )}
       {s.catalogGroup && result && s.catalogGroup.number !== result.number && (
         <p className="noticeText">
-          The loaded structure differs from the catalog assignment. Check the
-          phase, relaxation and symmetry tolerance.
+          The detected and catalog space groups differ. Check the symmetry
+          tolerance, phase and relaxation settings before assigning a phase.
         </p>
       )}
       {result && (
