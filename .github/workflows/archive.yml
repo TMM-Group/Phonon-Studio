@@ -1,0 +1,32 @@
+name: Build verified Phonix data
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['scripts/phonix-batches.json']
+concurrency:
+  group: phonix-20260328
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  extract:
+    if: github.repository == 'TMM-Group/Phonon-Studio' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      max-parallel: 4
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Index verified dispersions in the data branch
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git config remote.origin.promisor true
+          git config remote.origin.partialclonefilter blob:none
+          python3 -u scripts/phonix_publish.py --shard "${{ matrix.shard }}"
