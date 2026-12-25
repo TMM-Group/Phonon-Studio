@@ -1,4 +1,11 @@
-import { readFileSync, readdirSync, writeFileSync, existsSync } from "node:fs";
+import {
+  copyFileSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+  existsSync,
+} from "node:fs";
+copyFileSync("LICENSE", "dist/LICENSE.txt");
 const packages = JSON.parse(readFileSync("package-lock.json")).packages;
 const text = [
   "Third-party package notices for Phonon Studio",

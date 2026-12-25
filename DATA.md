@@ -1,5 +1,7 @@
 # Data and software notices
 
+The [BSD 3-Clause License](LICENSE) covers Phonon Studio’s original code. The data, third-party software, fonts and model weights described below retain their respective terms.
+
 Phonon Studio is an independent visualization tool by TMM Group. Data providers have not endorsed it. The site includes sample calculations, searchable indexes, selected Phonix archive data and tabulated ML force constants. Counts below refer to the 25 December 2026 catalog. Several sources describe the same MP IDs.
 
 ## Phonix

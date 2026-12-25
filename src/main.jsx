@@ -603,6 +603,19 @@ function Docs({ m, s, api }) {
       </p>
       <h3>Sources and reuse</h3>
       <p>
+        TMM Group and Phonon Studio contributors release the original code under
+        the{" "}
+        <a
+          href={
+            import.meta.env.DEV ? repo + "/blob/main/LICENSE" : "./LICENSE.txt"
+          }
+        >
+          Phonon Studio license (BSD-3-Clause)
+        </a>
+        . Third-party software, fonts, data and model weights have separate
+        terms.
+      </p>
+      <p>
         <a href={px} target="_blank" rel="noreferrer">
           Phonix v2026.03.28.1
         </a>{" "}
@@ -647,8 +660,10 @@ function Docs({ m, s, api }) {
           Phononwebsite
         </a>{" "}
         by H. P. C. Miranda et al. ·{" "}
-        <a href="./phononwebsite-LICENSE.txt">BSD-3-Clause</a> ·{" "}
-        <a href="./licenses.txt">Package licenses</a>.
+        <a href="./phononwebsite-LICENSE.txt">
+          Phononwebsite license (BSD-3-Clause)
+        </a>{" "}
+        · <a href="./licenses.txt">Package licenses</a>.
       </p>
       <h3>Structure details</h3>
       <p>
