@@ -1,0 +1,149 @@
+import React, { useEffect, useState } from "react";
+import { ChevronRight } from "lucide-react";
+import { symbol, parameters, conciseCell, crystalSystem } from "./symmetry.js";
+
+export function useSymmetry(m) {
+  const [result, set] = useState(null);
+  useEffect(() => {
+    if (!m?.lattice || !m.types.length || m.types.length > 2048) return;
+    let worker, timer;
+    const finish = (data) => {
+      clearTimeout(timer);
+      worker?.terminate();
+      set({ lattice: m.lattice, data });
+    };
+    try {
+      worker = new Worker(new URL("./symmetry.worker.js", import.meta.url), {
+        type: "module",
+      });
+      worker.onmessage = ({ data }) => finish(data);
+      worker.onerror = () => finish(null);
+      timer = setTimeout(() => finish(null), 12000);
+      worker.postMessage({ lattice: m.lattice, pos: m.pos, types: m.types });
+    } catch {
+      finish(null);
+    }
+    return () => {
+      clearTimeout(timer);
+      worker?.terminate();
+    };
+  }, [m]);
+  if (!m?.types.length || m.types.length > 2048) return null;
+  return result?.lattice === m.lattice ? result.data : undefined;
+}
+export function Group({ number }) {
+  if (!number) return <>—</>;
+  return (
+    <>
+      {symbol(number)} <span className="gnum">({number})</span>
+    </>
+  );
+}
+export function CellLine({ m, result, open }) {
+  const val = result?.conventional || parameters(m.lattice);
+  return (
+    <button
+      className="cellLine"
+      aria-label="Structure details"
+      onClick={() => open("Structure details")}
+      title="Inspect space group and cell parameters"
+    >
+      <span className="sglabel">
+        {result ? (
+          <Group number={result.number} />
+        ) : result === undefined ? (
+          "Analyzing…"
+        ) : (
+          "Input cell"
+        )}
+      </span>
+      <span className="brief">{conciseCell(val)}</span>
+      <ChevronRight size={15} />
+    </button>
+  );
+}
+function Metrics({ cell, sites, title }) {
+  return (
+    <section className="metrics">
+      <h3>
+        {title}{" "}
+        <small>
+          {sites} {sites === 1 ? "site" : "sites"}
+        </small>
+      </h3>
+      <dl>
+        {[...cell.lengths, ...cell.angles].map((v, i) => (
+          <div key={i}>
+            <dt>{"abcαβγ"[i]}</dt>
+            <dd>
+              {v.toFixed(i < 3 ? 4 : 3)}
+              {i < 3 ? " Å" : "°"}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <div className="volume">
+        Volume <b>{cell.volume.toFixed(3)} Å³</b>
+      </div>
+    </section>
+  );
+}
+export function CellDetails({ m, s, result }) {
+  return (
+    <div className="details">
+      <div className="between">
+        <b>Space group</b>
+        <strong>
+          {result ? (
+            <Group number={result.number} />
+          ) : result === undefined ? (
+            "Analyzing…"
+          ) : (
+            "Undetermined"
+          )}
+        </strong>
+      </div>
+      {result && (
+        <p>
+          {crystalSystem(result.number)} · {result.pearson} · Moyo symmetry
+          tolerance {Number(result.precision.toPrecision(3))} Å
+        </p>
+      )}
+      {s.catalogGroup && (
+        <div className="listed">
+          {s.catalogGroup.reference ? "Reference" : "Catalog"} ·{" "}
+          {s.catalogGroup.kind}{" "}
+          <span>
+            <Group number={s.catalogGroup.number} />
+          </span>
+        </div>
+      )}
+      {s.catalogGroup && result && s.catalogGroup.number !== result.number && (
+        <p className="noticeText">
+          The loaded structure differs from the catalog assignment. Check the
+          phase, relaxation and symmetry tolerance.
+        </p>
+      )}
+      {result && (
+        <Metrics
+          title="Conventional cell"
+          cell={result.conventional}
+          sites={result.sites}
+        />
+      )}
+      <Metrics
+        title="Input cell"
+        cell={parameters(m.lattice)}
+        sites={m.types.length}
+      />
+      <p className="explain">
+        {result
+          ? "The header shows the standardized conventional cell. Symmetry uses the supplied equilibrium positions."
+          : m.types.length > 2048
+            ? "Symmetry analysis is skipped above 2,048 input sites."
+            : "Showing the supplied lattice."}{" "}
+        Display repeats and animated displacements do not change these values.
+      </p>
+    </div>
+  );
+}

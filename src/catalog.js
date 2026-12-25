@@ -1,3 +1,10 @@
+import { models } from "./potentials.js";
+export const variant = (id) =>
+  id.includes("volrelax") ? "Volume relaxed" : "Fixed volume";
+export const unreliablePath = (n) =>
+  [5, 8, 9, 12, 15, 38, 39, 40, 41].includes(n);
+export const subscript = (formula) =>
+  formula.replace(/\d/g, (n) => "₀₁₂₃₄₅₆₇₈₉"[n]);
 export const repo = "https://github.com/TMM-Group/Phonon-Studio";
 export const px = "https://phonix-db.org/ver2026.03.28.1/";
 export const by = "https://creativecommons.org/licenses/by/4.0/";
@@ -38,6 +45,8 @@ export function record(row) {
   return { id, formula, source, title: title || sources[source], url, mdr };
 }
 export function originalRecord(s) {
+  if (s.archiveId)
+    return "https://huggingface.co/datasets/phonix-db/phonix-full";
   if (s.source === "PX") return s.id ? pxUrl(s.id) : px;
   if (s.source === "MP")
     return "https://materialsproject.org/materials/mp-" + s.id;
@@ -52,7 +61,13 @@ export function credit(s, m) {
   const id = s.id ? "mp-" + s.id : "";
   const map = {
     PX: [
-      "M. Ohnishi et al., Phonix v2026.03.28.1, npj Comput. Mater. 12, 150 (2026). DOI 10.1038/s41524-026-02033-w. Data supplied as is without warranty.",
+      "M. Ohnishi et al., Phonix " +
+        (s.archiveId
+          ? "v2026.03.28, archived mp-" +
+            s.archiveId +
+            " (before the Born charge correction)"
+          : "v2026.03.28.1") +
+        ", npj Comput. Mater. 12, 150 (2026). DOI 10.1038/s41524-026-02033-w. Data supplied as is without warranty.",
       originalRecord(s),
       by,
     ],
@@ -71,8 +86,9 @@ export function credit(s, m) {
           by,
     ],
     ML: [
-      "Experimental strain regression trained on CHGNet v0.3.0 forces with Phonopy. B. Deng et al., Nat. Mach. Intell. 5, 1031 (2023). No NAC.",
-      "https://chgnet.lbl.gov/",
+      (models[s.model]?.credit || "ML prediction") +
+        " Finite displacements with Phonopy, 3 × 3 × 3 supercell. No NAC or relaxation.",
+      models[s.model]?.url,
       "",
     ],
     file: [
@@ -90,7 +106,8 @@ export function credit(s, m) {
     url,
     license === by ? "CC BY 4.0" : null,
     license,
-    "Replotted and unit-converted in Phonon Studio, TMM Group. Mode amplitudes normalized for display.",
+    "Replotted and unit-converted in Phonon Studio, TMM Group.",
+    m.vectors ? "Mode amplitudes normalized for display." : null,
     repo,
   ]
     .filter(Boolean)

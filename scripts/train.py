@@ -1,11 +1,12 @@
-"""Fit strain-dependent compact harmonic force constants to CHGNet forces."""
+"""Reproduce the legacy fit of strain-dependent compact harmonic force constants to CHGNet forces."""
 import gzip
 import json
 from pathlib import Path
 import numpy as np
 from ase import Atoms
 from ase.build import bulk
-from predict import CHGNetCalculator, calculate
+from chgnet.model.dynamics import CHGNetCalculator
+from predict import calculate
 
 OUT = Path(__file__).resolve().parents[1] / 'public' / 'data'
 TRAIN = np.arange(-3, 4, dtype=float)

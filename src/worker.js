@@ -24,7 +24,25 @@ self.onmessage = async ({ data: request }) => {
         if (/\.ya?ml\.gz$/i.test(name))
           data = await phonopy(new Blob([text]), progress);
         else if (/\.(csv|gp)$/i.test(name)) data = table(text, name);
-        else data = await parseJson(JSON.parse(text), strain, progress);
+        else {
+          const json = JSON.parse(text);
+          const input = request.bandKey
+            ? { archiveBands: json[request.bandKey] }
+            : json;
+          if (request.bandKey) {
+            // Geometry is optional. A missing crystal must not block the band plot.
+            try {
+              const res = await fetch(new URL("cells.json.gz", request.url), {
+                credentials: "omit",
+              });
+              if (res.ok)
+                input.cell = JSON.parse(
+                  decode(new Uint8Array(await res.arrayBuffer())),
+                )[request.bandKey];
+            } catch {}
+          }
+          data = await parseJson(input, strain, progress);
+        }
       }
       const m = data.m;
       postMessage({ meta: m }, [m.freq.buffer]);

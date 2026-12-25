@@ -42,6 +42,12 @@ export default function Crystal({ m, vector, selection, p, api }) {
     const normal = () =>
       size(Math.max(1, Math.round(w * dpr)), Math.max(1, Math.round(h * dpr)));
     normal();
+    const style = getComputedStyle(el);
+    const axisInk = style.color;
+    const hues =
+      style.colorScheme === "light"
+        ? ["#be374a", "#2255bd", "#007a60"]
+        : ["#fe7984", "#559ffc", "#56ecc6"];
     const axes = () => {
       const ctx = axis.current.getContext("2d");
       ctx.clearRect(0, 0, 160, 160);
@@ -51,7 +57,7 @@ export default function Crystal({ m, vector, selection, p, api }) {
         const x = rot[0][j] * 51,
           y = -rot[1][j] * 51;
         const s = Math.atan2(y, x);
-        ctx.strokeStyle = ctx.fillStyle = ["#fe7984", "#559ffc", "#56ecc6"][j];
+        ctx.strokeStyle = ctx.fillStyle = hues[j];
         ctx.lineWidth = 4;
         ctx.beginPath();
         ctx.moveTo(75, 87);
@@ -65,7 +71,7 @@ export default function Crystal({ m, vector, selection, p, api }) {
             87 + y - 14 * Math.sin(s + d),
           );
         ctx.fill();
-        ctx.fillStyle = "#e4edf6";
+        ctx.fillStyle = axisInk;
         ctx.fillText(
           "xyz"[j],
           75 + x + 13 * Math.cos(s),
@@ -171,6 +177,7 @@ export default function Crystal({ m, vector, selection, p, api }) {
     paint();
     step(performance.now());
     return () => {
+      api.current = null;
       cancelAnimationFrame(raf);
       el.removeEventListener("wheel", wheel);
     };

@@ -199,6 +199,37 @@ function fromBuffer(m, buf) {
   };
 }
 export async function parseJson(j, strain, progress = () => {}) {
+  if (j.archiveBands) {
+    const { x, frequencies, labels } = j.archiveBands;
+    const nb = frequencies[0].length;
+    check(
+      frequencies.length === x.length &&
+        frequencies.every((row) => row.length === nb),
+    );
+    const seg = [];
+    let a = 0;
+    for (let i = 1; i < x.length; i++) {
+      if (x[i] === x[i - 1]) {
+        seg.push([a, i]);
+        a = i;
+      }
+    }
+    seg.push([a, x.length]);
+    const m = finish({
+      types: j.cell?.types ?? [],
+      pos: j.cell?.pos ?? [],
+      lattice: j.cell?.lattice,
+      nb,
+      x,
+      q: x.map(() => [0, 0, 0]),
+      seg,
+      labels,
+      pathOnly: true,
+      freq: Float64Array.from(frequencies.flat(), (v) => v / CM),
+      vectors: false,
+    });
+    return fromBuffer(m, null);
+  }
   if (j.frequencies && j.structure) return mp(j);
   check(
     j.qpoints && j.atom_types,
@@ -227,6 +258,17 @@ export async function parseJson(j, strain, progress = () => {}) {
       }
     });
     m.seg.push([a, m.x.length]);
+  }
+  if (j.samples) {
+    const idx = j.strains.indexOf(strain);
+    check(
+      idx >= 0 && j.samples[idx] && p,
+      "Select a computed strain between −3% and +3%.",
+    );
+    p.force_constants_compact = j.samples[idx];
+    m.lattice = m.lattice.map((row) => row.map((v) => v * (1 + strain / 100)));
+    m.model = j.model;
+    m.strain = strain;
   }
   if (j.coeff) {
     check(

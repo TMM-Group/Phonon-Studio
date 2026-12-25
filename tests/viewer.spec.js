@@ -15,7 +15,7 @@ test("Explore, search, predict and export", async ({ page }) => {
   await expect(page.locator("footer")).toContainText("54,000 atoms");
   await page.getByLabel("Supercell").selectOption("3 × 3 × 2");
   await click("Data library");
-  await page.getByPlaceholder("Formula, element or mp-ID").fill("mp-149");
+  await page.getByPlaceholder("Formula, MP ID or space group").fill("mp-149");
   await expect(page.locator(".record")).toHaveCount(4);
   await page.locator(".record").filter({ hasText: "PhononDB" }).first().click();
   await expect(page.locator("strong")).toHaveText("Si");
@@ -34,4 +34,123 @@ test("Explore, search, predict and export", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.body.scrollWidth)).toBe(390);
   expect(errors).toEqual([]);
+});
+
+test("Appearance, Phonix rows and switching between archived and interactive modes", async ({
+  page,
+  context,
+}) => {
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const click = (name) =>
+    page.getByRole("button", { name, exact: true }).click();
+  const select = (name, label) =>
+    page.getByLabel(name, { exact: true }).selectOption({ label });
+  await page.goto("/");
+  await expect(page.locator(".scene")).toBeVisible();
+  for (const name of ["Dusk", "Paper", "Dark", "Light"]) {
+    await click("Appearance");
+    await click(name);
+    await expect(page.locator("html")).toHaveAttribute("data-theme", name);
+  }
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "Light");
+  await click("Data library");
+  await select("Database", "Phonix");
+  await expect(page.locator(".pager")).toContainText("28,094 records");
+  await expect(page.locator(".record b")).toHaveText([
+    "GaAs",
+    "S",
+    "Se",
+    "Te",
+    "Te",
+    "C",
+    "N₂",
+    "N₂",
+  ]);
+  await page.getByLabel("Bands only").check();
+  await expect(page.locator(".record b").nth(1)).toHaveText("S");
+  await page.locator(".record b").nth(1).click();
+  await expect(page.locator("footer")).toContainText("18 branches");
+  await expect(page.locator(".scene")).toBeVisible();
+  expect(context.pages()).toHaveLength(1);
+  await click("ML prediction");
+  await select("Potential", "NEP89");
+  await select("Crystal", "KTaO3");
+  await click("Strain 2%");
+  await click("Predict and visualize");
+  await expect(page.locator(".title")).toHaveText(
+    "NEP89 · Cubic perovskite · +2% strain",
+  );
+  await expect(page.locator("footer")).toContainText("15 branches");
+  await click("ML prediction");
+  await select("Potential", "MACE-MP-0b3");
+  await select("Crystal", "GaN");
+  await click("Predict and visualize");
+  await expect(page.locator("footer")).toContainText("12 branches");
+  await expect(page.locator(".title")).toContainText("MACE-MP-0b3");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await click("ML prediction");
+  await click("My structure");
+  await select("Potential", "DPA4C");
+  await expect(page.locator(".command")).toContainText(
+    "--weights frozen_model.pt2",
+  );
+  await click("Close");
+  expect(await page.evaluate(() => document.body.scrollWidth)).toBe(390);
+  expect(errors).toEqual([]);
+});
+
+test("Missing upstream files keep the user in the library and distinguish DOS from bands", async ({
+  page,
+  context,
+}) => {
+  await page.route("https://phonix-db.org/**", (route) => route.abort());
+  await page.goto("/");
+  await page.getByRole("button", { name: "Data library", exact: true }).click();
+  await page.getByLabel("Database").selectOption({ label: "Phonix" });
+  await page.getByPlaceholder("Formula, MP ID or space group").fill("mp-1022");
+  await page.locator(".record b").first().click();
+  await expect(page.locator(".dosplot")).toBeVisible();
+  await expect(page.locator(".pxdetail")).toContainText("DOS only");
+  await expect(page.locator(".pxdetail")).toContainText("did not return");
+  await page.getByRole("button", { name: "Results", exact: true }).click();
+  await expect(page.locator(".record b").first()).toHaveText("K₂S");
+  expect(context.pages()).toHaveLength(1);
+});
+
+test("Space-group search, cell details and no overlap with the 3D viewport", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const click = (name) =>
+    page.getByRole("button", { name, exact: true }).click();
+  const line = page.locator(".cellLine");
+  await expect(line).toContainText("F-43m (216)");
+  await expect(line).toContainText("5.6559 Å");
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 845 });
+    const rect = await line.boundingBox();
+    const scene = await page.locator(".scene").boundingBox();
+    expect(rect.y + rect.height).toBeLessThanOrEqual(scene.y + 0.1);
+  }
+  await click("Structure details");
+  await expect(page.locator(".details")).toContainText("Conventional cell");
+  await expect(page.locator(".details")).toContainText("3.9993 Å");
+  await click("Close");
+  await click("Data library");
+  for (const [label, q, answer] of [
+    ["Phonix", "#216", "F-43m (216)"],
+    ["PhononDB", "Fd-3m", "Fd-3m (227)"],
+    ["Materials Project", "mp-5020", "R3m (160)"],
+  ]) {
+    await page.getByLabel("Database", { exact: true }).selectOption({ label });
+    await page.getByPlaceholder("Formula, MP ID or space group").fill(q);
+    await expect(page.locator(".groupColumn").first()).toContainText(answer);
+    expect(
+      await page
+        .locator("dialog")
+        .evaluate((d) => d.scrollWidth <= d.clientWidth),
+    ).toBeTruthy();
+  }
 });

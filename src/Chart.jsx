@@ -96,7 +96,15 @@ export function Plot({
   onPick,
   selection,
 }) {
-  const [bg, ink, grid, lo, hi] = themes[theme];
+  const [bg, ink, grid, lo, hi] = print
+    ? themes[theme]
+    : [
+        "var(--surface)",
+        "var(--text)",
+        "var(--grid)",
+        "var(--lo)",
+        "var(--hi)",
+      ];
   const g = useMemo(
     () => scale(m, unit, width, height, print),
     [m, unit, width, height, print],
@@ -242,7 +250,7 @@ export function Plot({
         <g pointerEvents="none">
           <path
             d={"M" + xp + " " + top + "V" + bottom}
-            stroke="#ffdc52"
+            stroke="var(--pick)"
             strokeWidth="1.4"
             strokeDasharray="5 4"
           />
@@ -250,11 +258,11 @@ export function Plot({
             cx={xp}
             cy={yp}
             r={5.7}
-            fill="#0d141e"
-            stroke="#ffdb46"
+            fill="var(--surface)"
+            stroke="var(--pick)"
             strokeWidth="2.1"
           />
-          <circle cx={xp} cy={yp} r={2.7} fill="#ffdb46" />
+          <circle cx={xp} cy={yp} r={2.7} fill="var(--pick)" />
           <g
             transform={
               "translate(" +
@@ -268,14 +276,14 @@ export function Plot({
               width={tw}
               height="28"
               rx="5"
-              fill="#171c1c"
-              stroke="#bfa644"
+              fill="var(--tooltip)"
+              stroke="var(--pick)"
             />
             <text
               x={tw / 2}
               y="19"
               textAnchor="middle"
-              fill="#ffe06a"
+              fill="var(--pick)"
               fontWeight="650"
             >
               {tag}
@@ -341,7 +349,7 @@ export function Chart(props) {
                 setShow(a);
               }}
             >
-              <i style={{ background: i ? "#c298fc" : "#55ebc4" }} />
+              <i style={{ background: i ? "var(--hi)" : "var(--lo)" }} />
               {s}
             </button>
           ),

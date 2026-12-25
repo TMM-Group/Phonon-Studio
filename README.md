@@ -7,7 +7,10 @@ An English-language phonon workbench for GitHub Pages. Start with the Phonix GaA
 ## Use the viewer
 
 - Click or drag on the dispersion. Left and right step through q points, up and down change modes, and Space toggles playback. Click the mode number for exact indices. Drag the structure to orbit, scroll to zoom, double-click to reset.
-- **Data library** searches 39,579 source records with overlapping materials. The Phonix manifest is indexed by MP ID, with partial formula coverage. Follow a Phonix source link and import a single-material archive. The MP and PhononDB loaders request selected files directly from their public hosts. Remote availability and CORS policies can change.
+- **Appearance** switches between Dark, Light, Dusk, Paper and the system preference. Your choice stays on this device. Figure colors are selected separately.
+- **Data library** lists 39,577 calculations across three sources. Search by formula, MP ID, group symbol such as `F-43m`, or group number such as `#216`. Select the row to stay in Studio. Only the separate source icon opens Phonix. Materials Project and PhononDB files are requested from their hosts on demand, subject to availability and CORS.
+- **Phonix** includes formulas for 28,094 entries. Use **Bands only** to select locally available dispersions in this source. The GaAs example includes harmonic modes. Another 185 entries have archived bands and static structures. Without this filter, **Preview** requests revised data from the provider and offers archived DOS where available. DOS alone cannot reconstruct the branches or mode displacements. For a full mode viewer, import a revised material archive or its harmonic JSON.
+- **Structure details** opens from the line directly below the crystal title. Read the conventional lattice there and compare its cell lengths, angles, site count and volume with the input cell in the dialog. Symmetry uses the undistorted sites in the source structure and is independent of playback, rotation and supercell display. Moyo runs in a separate WebAssembly worker with a starting tolerance of 0.001 Å. For inputs over 2,048 sites, a timeout or failed identification, the viewer shows the original cell parameters. The library's groups are source metadata or precomputed estimates. See [provenance and exceptions](DATA.md).
 - **Export** provides SVG and vector PDF with 90 or 180 mm widths, PNG at 300 or 600 dpi, and 1200 dpi at 90 mm. Choose Journal, Monochrome, Colorblind safe, Viridis or Studio. Download a crystal image with transparent or solid background, a 5-second WebM where supported, or a CSV of frequencies in THz. Copy the citation before publication. Export uses all branches and omits the interactive marker.
 
 ## Input formats
@@ -48,21 +51,32 @@ python -m pip install -r scripts/requirements.txt
 python scripts/predict.py tests/POSCAR --repeat 3 --points 51
 ```
 
-Open the resulting band.yaml. The script also accepts a CIF path. It uses CHGNet forces for paired displacements of 0.015 Å, removes force drift, symmetrizes second-order force constants and uses Phonopy's automatic path. It performs no relaxation or non-analytic correction. Test cell size, displacement, symmetry and force accuracy. Use an independently converged reference before drawing conclusions about soft modes or LO–TO splittings.
+Open the resulting `band.yaml` in Studio. The script also accepts a CIF path. Choose **ML prediction → My structure** for a command matching the model and input file. The default is CHGNet v0.3.0. For other potentials, install only the corresponding extra software.
 
-### In-browser strain estimates
+| Potential | Extra software or weights | Arguments to append to the command |
+| --- | --- | --- |
+| MACE-MP-0b3 medium | `python -m pip install mace-torch==0.3.17` and allow the first model download | `--model mace` |
+| NEP89 | `python -m pip install calorine==4.1` and download [GPUMD v4.9 weights](https://raw.githubusercontent.com/brucefan1983/GPUMD/v4.9/potentials/nep/nep89_20250409/nep89_20250409.txt) | `--model nep89 --weights nep89_20250409.txt` |
+| Custom NEP | Calorine and a compatible model for your elements | `--model nep --weights nep.txt` |
+| DPA4C | [Compatible DeePMD-kit](https://docs.deepmodeling.com/projects/deepmd/en/latest/model/dpa4c.html) with the ASE calculator and your own frozen PyTorch export model | `--model dpa4c --weights frozen_model.pt2` |
 
-A small regression model for each crystal maps isotropic linear strain to compact force constants. The browser reconstructs the dynamical matrix and solves for frequencies and eigenvectors in a worker. The supported interval is −3% to +3%. The model uses ideal fixed fractional positions, 3 × 3 × 3 supercells and no NAC. The optional script above runs the actual neural network for new structures. Pages serves static assets only.
+Use only trusted model files. The MACE adapter also accepts a local model path. The DPA4C adapter passes your checkpoint to DeePMD-kit. A crystal checkpoint was unavailable for end-to-end validation, so this option is local only. No credentials, user coordinates or model weights are uploaded to Pages.
 
-Run `python scripts/train.py` to reproduce the browser models with the CHGNet v0.3.0 checkpoint. Seven integer percentage strains train a cubic least-squares regression. The following absolute frequency errors in THz use six separate half-integer test strains along the sampled paths, with modes ordered by eigenvalue. The reference is direct CHGNet plus Phonopy at the same geometry. These errors do not measure agreement with DFT or experiment.
+Calculations use paired displacements of 0.015 Å, remove force drift, symmetrize second-order force constants and use Phonopy's automatic path for custom cells. There is no relaxation or non-analytic correction. Test the cell size, displacement, symmetry and force accuracy. Use an independently converged reference before drawing conclusions about soft modes or LO–TO splittings.
 
-| Crystal | Reference a (Å) | Mean | Maximum |
-| --- | ---: | ---: | ---: |
-| Diamond Si | 5.431 | 1.197 | 7.525 |
-| Zinc-blende GaAs | 5.653 | 0.355 | 1.940 |
-| Cubic BaTiO₃ | 4.000 | 0.260 | 3.518 |
+### In-browser predictions
 
-These models are for exploration and software testing. Large errors, especially for Si, make them unsuitable for quantitative publication or stability classification.
+Select **ML prediction → Crystal examples**, a potential, a crystal and a linear strain from −3% to +3% at 1% intervals. All 336 combinations use compact force constants calculated directly at that strain, with fractional coordinates fixed in 3 × 3 × 3 supercells. The browser assembles and solves the dynamical matrix at each q point. GitHub Pages hosts static assets. New input structures require a local calculator.
+
+| Phase | Examples |
+| --- | --- |
+| Cubic perovskite | BaTiO₃, SrTiO₃, PbTiO₃, KTaO₃ |
+| Diamond cubic or zinc blende | C, Si, Ge, GaAs, 3C-SiC |
+| Wurtzite | GaN, AlN, ZnO |
+| Rock salt | NaCl, MgO |
+| Face-centered cubic | Al, Cu |
+
+Regenerate the tables with `python scripts/examples.py chgnet`, `python scripts/examples.py mace` or `python scripts/examples.py nep89 --weights nep89_20250409.txt`. Add `--crystals GaAs BaTiO3` for a subset. The scripts record reference frequencies from Phonopy at five samples along each path. Across 15,120 comparisons the largest absolute discrepancy with the browser solver was 0.000117 THz or less. This checks numerical consistency only. It does not establish model accuracy against DFT or experiment. The legacy three-crystal regression in `scripts/train.py` is retained for reproducibility and is no longer used by the interface.
 
 ## Numerical and performance notes
 
@@ -81,6 +95,14 @@ npm run dev
 npm run build
 ```
 
-Use Node 22.12+ or 24. The build outputs dist with relative URLs for subpath hosting. GitHub Pages uses the Actions workflow in this repository. For a catalog refresh, review current providers and terms first, then run `python scripts/catalog.py`. No API keys belong in this repository.
+Use Node 22.12+ or 24. The build outputs dist with relative URLs for subpath hosting. GitHub Pages uses the Actions workflow in this repository. For a catalog refresh, review the current providers and terms first. No API keys belong in this repository. Run `python scripts/catalog.py` to update the public IDs. For the archived metadata and structures use the [summary](https://huggingface.co/datasets/phonix-db/phonix-summary), the [first batch](https://huggingface.co/datasets/phonix-db/phonix-full/tree/main/subset_tar) and the [NIMS directory](https://raw.githubusercontent.com/atztogo/phonondb/main/mdr/phonondb/README.md). The archive importer checks the source hashes. The symmetry indexer uses curl and caches group numbers outside the repository.
+
+```sh
+python -m pip install pyarrow ase spglib==2.8.0
+python scripts/phonix_archive.py summary.parquet --batch data_0000001-0001000.tar.gz
+python scripts/symmetry.py summary.parquet nims.md ../group-cache
+```
+
+Confirm the coverage tests before publishing. Archive-only calculations must remain labeled separately from the revised Phonix release.
 
 For optional browser checks, run `npx playwright install chromium` followed by `npm run build` and `npm run e2e`. The tests exercise a 54,000-atom repeat, filtering, Si, the cubic perovskite model and three export formats.

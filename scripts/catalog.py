@@ -35,6 +35,8 @@ def build(mp, ph, directory):
     records = [
         [str(e["id"]), re.sub(r"(?<![0-9])1(?![0-9])", "", e["name"]), "MP"]
         for e in mp
+        # These two legacy index entries had no corresponding MP AWS DFPT object.
+        if str(e["id"]) not in {"20450", "567841"}
     ]
     for entry in ph:
         mpid = str(entry["id"])

@@ -64,7 +64,7 @@ export default function Export({ m, s, api, unit, Select, p, set, selection }) {
     base =
       (s.formula || "phonons").replace(/[^\w-]/g, "") +
       "-" +
-      (s.id || s.source) +
+      (s.model ? s.model + "-" + s.strain + "pct" : s.id || s.source) +
       "-" +
       kind.split(" ")[0].toLowerCase();
   async function exportFile() {
@@ -117,10 +117,12 @@ export default function Export({ m, s, api, unit, Select, p, set, selection }) {
           await png(
             c,
             cite +
-              " q=" +
-              m.q[selection.i].join(",") +
-              " mode " +
-              (selection.b + 1),
+              (m.vectors
+                ? " q=" +
+                  m.q[selection.i].join(",") +
+                  " mode " +
+                  (selection.b + 1)
+                : " Static crystal structure."),
             dpi,
           ),
           base + ".png",
@@ -191,7 +193,7 @@ export default function Export({ m, s, api, unit, Select, p, set, selection }) {
     }
   }
   const options = ["Dispersion", "Data table", "Citation"];
-  if (!m.pathOnly) options.splice(1, 0, "Crystal image");
+  if (m.types.length) options.splice(1, 0, "Crystal image");
   if (m.vectors && window.MediaRecorder?.isTypeSupported("video/webm"))
     options.push("Mode video");
   return (

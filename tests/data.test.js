@@ -151,3 +151,130 @@ test("Credits distinguish verified rights from a matching material ID", async ()
   );
   assert.equal(originalRecord({ source: "file" }), null);
 });
+
+test("Each Phonix row has a formula and unique archive matches retain their volume setting", async () => {
+  const index = json("phonix"),
+    info = json("phonix-info");
+  assert.equal(index.length, 28094);
+  for (const [id] of index) {
+    const [formula] = info[id];
+    assert.match(formula, /^[A-Z]/, id);
+    assert.doesNotMatch(formula, /^mp-/i, id);
+  }
+  assert.equal(info["25"][1], "25-2");
+  assert.equal(info["25-volrelax"][1], "25");
+  assert.equal(info["19"][1], "19");
+  assert.equal(info["19-volrelax"][1], "19-2");
+  const cells = json("bands/cells");
+  const available = JSON.parse(
+    read("public/data/bands/available.json", "utf8"),
+  );
+  assert.equal(available.length, 185);
+  const shards = {};
+  for (const id of available) {
+    const num = parseInt(id) % 32;
+    const rows = (shards[num] ??= json("bands/" + num));
+    const cell = cells[id],
+      archiveBands = rows[id];
+    assert.ok(info[id][1] && cell && archiveBands, id);
+    const { m } = await parseJson({ cell, archiveBands });
+    assert.equal(m.nb, 3 * m.types.length, id);
+    assert.equal(m.vectors, false);
+    assert.ok(m.pathOnly && m.labels.length >= 2, id);
+    assert.ok(m.freq.every(Number.isFinite), id);
+    if (id === "7") {
+      assert.equal(m.nb, 18);
+      assert.equal(m.q.length, 280);
+    }
+  }
+  let count = 0;
+  for (let n = 0; n < 32; n++) {
+    const shard = json("dos/" + n);
+    for (const [id, [start, step, dos]] of Object.entries(shard)) {
+      assert.ok(info[id][1] && parseInt(id) % 32 === n, id);
+      assert.ok(
+        Number.isFinite(start) &&
+          step > 0 &&
+          dos.length > 1 &&
+          dos.every(Number.isFinite),
+        id,
+      );
+      count++;
+    }
+  }
+  assert.equal(count, 22071);
+  assert.equal(count, Object.values(info).filter((row) => row[1]).length);
+});
+
+test("Every selectable ML crystal reproduces reference Phonopy frequencies", async () => {
+  const { models } = await import("../src/potentials.js");
+  for (const [model, config] of Object.entries(models)) {
+    for (const name of config.examples || []) {
+      const file = "models/" + model + "-" + name;
+      const j = json(file);
+      assert.equal(j.model, model);
+      assert.equal(j.formula, name);
+      assert.deepEqual(j.strains, [-3, -2, -1, 0, 1, 2, 3]);
+      await assert.rejects(parseJson(j, 0.5));
+      for (const [i, strain] of j.strains.entries()) {
+        const { m, get } = await parseJson(j, strain);
+        assert.ok((await get(1, 2)).every(Number.isFinite), file);
+        assert.ok(m.freq.every(Number.isFinite));
+        for (const [sample, k] of [0, 13, 25, 42, m.q.length - 1].entries()) {
+          const target = j.check_frequencies[i][sample];
+          assert.equal(target.length, m.nb);
+          target.forEach((value, branch) => {
+            assert.ok(
+              Math.abs(value - m.freq[k * m.nb + branch]) < 0.001,
+              file + " at " + strain + "%, q index " + k,
+            );
+          });
+        }
+      }
+    }
+  }
+});
+
+test("Space-group metadata spans every source and flags ambiguous Phonix matches", async () => {
+  const { groupAt, symbol } = await import("../src/symmetry.js");
+  const groups = json("symmetry");
+  groups.nims = new Set(groups.nims);
+  assert.equal(Object.keys(groups.DB).length, 9970);
+  assert.equal(Object.keys(groups.MP).length, 1513);
+  assert.equal(symbol(186), "P6₃mc");
+  assert.equal(groupAt(groups, "PX", "2534").number, 216);
+  assert.equal(groupAt(groups, "DB", "149").number, 227);
+  assert.equal(groupAt(groups, "MP", "5020").number, 160);
+  assert.deepEqual(groupAt(groups, "PX", "851118").options, [6, 66]);
+  const ids = [
+    ...json("index"),
+    ...json("phonix").map(([id]) => [id, "", "PX"]),
+  ];
+  for (const [id, , src] of ids) {
+    const g = groupAt(groups, src, id);
+    assert.ok(g, src + id);
+    for (const n of g.options || [g.number])
+      assert.ok(n >= 1 && n <= 230, src + id);
+  }
+});
+test("Symmetry and conventional metrics from the loaded cell, independent of catalog", async () => {
+  const { analyzeInput, parameters } = await import("../src/symmetry.js");
+  const { default: init, analyze_cell } = await import("@spglib/moyo-wasm");
+  await init({
+    module_or_path: read("node_modules/@spglib/moyo-wasm/moyo_wasm_bg.wasm"),
+  });
+  const { m } = await parseJson(json("phonix-gaas"));
+  const g = analyzeInput(analyze_cell, m);
+  assert.equal(g.number, 216);
+  assert.equal(g.sites, 8);
+  assert.ok(Math.abs(g.conventional.lengths[0] - 5.655902) < 0.00001);
+  assert.ok(Math.abs(parameters(m.lattice).angles[2] - 60) < 0.00001);
+  assert.ok(
+    Math.abs(parameters(m.lattice).volume * 4 - g.conventional.volume) <
+      0.00001,
+  );
+  const strained = await parseJson(json("models/nep89-KTaO3"), 2);
+  const k = analyzeInput(analyze_cell, strained.m);
+  assert.equal(k.number, 221);
+  assert.ok(Math.abs(k.conventional.lengths[0] - 3.989 * 1.02) < 0.00001);
+});
