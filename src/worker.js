@@ -26,29 +26,16 @@ self.onmessage = async ({ data: request }) => {
         else if (/\.(csv|gp)$/i.test(name)) data = table(text, name);
         else {
           const json = JSON.parse(text);
-          const input = request.bandKey
-            ? { archiveBands: json[request.bandKey] }
-            : json;
-          if (request.bandKey) {
-            // Geometry is optional. A missing crystal must not block the band plot.
-            try {
-              const res = await fetch(new URL("cells.json.gz", request.url), {
-                credentials: "omit",
-              });
-              if (res.ok)
-                input.cell = JSON.parse(
-                  decode(new Uint8Array(await res.arrayBuffer())),
-                )[request.bandKey];
-            } catch {}
-          }
-          data = await parseJson(input, strain, progress);
+          data = await parseJson(json, strain, progress);
         }
       }
       const m = data.m;
       postMessage({ meta: m }, [m.freq.buffer]);
     } else {
       const vector = await data.get(request.i, request.b);
-      postMessage({ vector, key: request.key }, [vector.buffer]);
+      postMessage({ vector, q: data.m.q[request.i], key: request.key }, [
+        vector.buffer,
+      ]);
     }
   } catch (e) {
     postMessage({ error: String(e.message).slice(0, 240), key: request.key });

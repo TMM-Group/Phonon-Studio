@@ -1,5 +1,14 @@
+import {
+  loadCatalog,
+  currentCatalog,
+  subscribe,
+  matchRows,
+  filters,
+  isBand,
+} from "./library.js";
+import { warmReader, suggest, readArchive, cancelArchive } from "./archive.js";
 import { CellLine, CellDetails, Group, useSymmetry } from "./Cell.jsx";
-import { groupAt, symbol } from "./symmetry.js";
+import { groupAt } from "./symmetry.js";
 import Phonix from "./Phonix.jsx";
 import { variant, subscript, unreliablePath } from "./catalog";
 import Models from "./Models.jsx";
@@ -42,7 +51,7 @@ import "@fontsource-variable/inter/index.css";
 import "./style.css";
 import { Chart } from "./Chart.jsx";
 import Crystal from "./Crystal.jsx";
-import { units, decode } from "./data.js";
+import { units } from "./data.js";
 import { countAtoms } from "./crystal.js";
 import {
   sources,
@@ -210,106 +219,30 @@ const pxWarning =
   "Phonix flags incorrect paths and labels in space groups 5, 8, 9, 12, 15 and 38–41. Verify the space group before using a figure.";
 function Library({ load, open }) {
   const [detail, setDetail] = useState(null),
-    [readyOnly, limit] = useState(false),
     [query, setQuery] = useState(""),
     [filter, setFilter] = useState("All sources"),
-    [items, setItems] = useState([]),
-    [groups, setGroups] = useState(null),
+    [accessFilter, setAccess] = useState("All records"),
+    [catalog, setCatalog] = useState(currentCatalog),
     [page, setPage] = useState(0),
     [error, setError] = useState("");
   useEffect(() => {
-    const read = async (file) =>
-      JSON.parse(
-        decode(
-          new Uint8Array(
-            await (await fetch("data/" + file + ".json.gz")).arrayBuffer(),
-          ),
-        ),
-      );
-    const readList = async (folder) => {
-      try {
-        return new Set(
-          await (await fetch("data/" + folder + "/available.json")).json(),
-        );
-      } catch {
-        return new Set();
-      }
-    };
-    Promise.all([
-      read("index"),
-      read("phonix"),
-      read("phonix-info"),
-      readList("phonix"),
-      readList("bands"),
-      read("symmetry").catch(() => null),
-    ])
-      .then(([rows, ph, info, examples, bands, symmetry]) => {
-        if (symmetry) setGroups({ ...symmetry, nims: new Set(symmetry.nims) });
-        const seen = new Set(featured.map(([id, , source]) => source + id));
-        const matches = ph.map(([id, kind]) => {
-          const entry = info[id];
-          if (!entry?.[0]) throw Error("Missing Phonix metadata");
-          const local = examples.has(id) ? "phonix/mp-" + id : null;
-          const availability = local
-            ? "modes"
-            : bands.has(id)
-              ? "archive"
-              : "preview";
-          return [id, entry[0], "PX", kind, local, null, entry, availability];
-        });
-        setItems([
-          ...featured,
-          ...[...rows, ...matches].filter(
-            ([id, , source]) => !seen.has(source + id),
-          ),
-        ]);
-      })
-      .catch(() => setError("Index unavailable. Reopen the library to retry."));
-  }, []);
-  const result = useMemo(() => {
-    const groupNumbers = (source, id) => {
-      const g = groupAt(groups, source, id);
-      return g?.options || (g?.number ? [g.number] : []);
-    };
-    const q = query
-      .trim()
-      .toLowerCase()
-      .replace(/[₀-₉]/g, (d) => String("₀₁₂₃₄₅₆₇₈₉".indexOf(d)));
-    const tokens = q.split(/\s+/);
-    const byId = /^mp-\d+$/.test(q);
-    const sg = /^(?:sg\s*|#)([0-9]{1,3})$/.exec(q)?.[1];
-    const rows = items.filter(
-      ([id, f, s, t, , , , availability]) =>
-        (!readyOnly || availability !== "preview") &&
-        (filter === "All sources" || sources[s] === filter) &&
-        (byId
-          ? "mp-" + id.split("-")[0] === q
-          : sg
-            ? groupNumbers(s, id).includes(+sg)
-            : tokens.every((token) => {
-                if (
-                  (f + " mp-" + id + " " + (t || ""))
-                    .toLowerCase()
-                    .includes(token)
-                )
-                  return true;
-                return groupNumbers(s, id).some(
-                  (number) =>
-                    symbol(number)
-                      .toLowerCase()
-                      .replace(/[₀-₉]/g, (d) =>
-                        String("₀₁₂₃₄₅₆₇₈₉".indexOf(d)),
-                      ) === token,
-                );
-              })),
+    const unsubscribe = subscribe(setCatalog);
+    warmReader();
+    loadCatalog().catch(() =>
+      setError("Index unavailable. Reopen the library to retry."),
     );
-    if (q && !byId)
-      rows.sort(
-        (a, b) =>
-          Number(b[1].toLowerCase() === q) - Number(a[1].toLowerCase() === q),
-      );
-    return rows;
-  }, [items, query, filter, readyOnly, groups]);
+    return () => {
+      unsubscribe();
+      suggest(null);
+    };
+  }, []);
+  const groups = catalog?.groups;
+  const result = useMemo(
+    () => (catalog ? matchRows(catalog, query, filter, accessFilter) : []),
+    [catalog, query, filter, accessFilter],
+  );
+  const start =
+    Math.min(page, Math.max(0, Math.ceil(result.length / 8) - 1)) * 8;
   function openRecord(target) {
     const group = groupAt(groups, target.source, target.id);
     load({ ...target, catalogGroup: group?.number ? group : null });
@@ -321,9 +254,7 @@ function Library({ load, open }) {
         close={() => setDetail(null)}
         load={openRecord}
         group={groupAt(groups, "PX", detail[0])}
-        alternates={items.filter(
-          ([id, , source]) => id === detail[0].split("-")[0] && source !== "PX",
-        )}
+        alternates={catalog.byId.get(detail.base).filter((r) => r[2] !== "PX")}
       />
     );
   return (
@@ -351,28 +282,36 @@ function Library({ load, open }) {
           label="Database"
           options={["All sources", "Phonix", "Materials Project", "PhononDB"]}
         />
+        <Select
+          value={accessFilter}
+          set={(v) => {
+            setAccess(v);
+            setPage(0);
+          }}
+          label="Availability"
+          options={filters}
+        />
       </div>
       <div className="pager">
         <span>
           {error ||
-            (!items.length
+            (!catalog
               ? "Loading catalog…"
               : result.length.toLocaleString("en-US") + " records")}
         </span>
-        <label className="onlybands">
-          <input
-            type="checkbox"
-            checked={readyOnly}
-            onChange={(e) => {
-              limit(e.target.checked);
-              setPage(0);
-            }}
-          />
-          Bands only
-        </label>
+        <span
+          className="coverage"
+          title="Verified Phonix calculations with local or indexed spectra"
+        >
+          {catalog &&
+          filter === "Phonix" &&
+          !query &&
+          accessFilter === "All records"
+            ? catalog.ready.toLocaleString("en-US") + " with bands"
+            : null}
+        </span>
         <span>
-          {result.length ? page * 8 + 1 : 0}–
-          {Math.min(page * 8 + 8, result.length)}
+          {result.length ? start + 1 : 0}–{Math.min(start + 8, result.length)}
         </span>
         <Icon label="First page" disabled={!page} onClick={() => setPage(0)}>
           <ChevronsLeft />
@@ -404,36 +343,41 @@ function Library({ load, open }) {
         <span>MP ID</span>
         <span>Space group</span>
         <span>Source</span>
-        <span>Action</span>
+        <span>Availability</span>
       </div>
       <div className="records">
-        {result.slice(page * 8, page * 8 + 8).map((r) => {
+        {result.slice(start, start + 8).map((r) => {
           const [id, f, s, t, file, , info, access] = r;
           const group = groupAt(groups, s, id);
-          const preview = access === "preview";
-          const archive = access === "archive";
-          const go = () => {
-            if (preview) return setDetail(r);
-            if (archive)
-              return openRecord({
-                id,
-                formula: f,
-                source: "PX",
-                archiveId: info[1],
-                spaceGroup: info[2],
-                title: variant(id) + " · Phonix archive",
-                url: "data/bands/" + (parseInt(id) % 32) + ".json.gz",
-              });
-            const target = record(r);
-            if (s === "PX" && !file?.includes("gaas")) {
-              target.title = variant(id) + " · Phonix";
-              target.spaceGroup = info?.[2];
-            }
-            openRecord(target);
-          };
+          const preview = !isBand(r);
+          const archive =
+            access === "archive" ||
+            accessFilter === "Archive bands" ||
+            accessFilter === "Imaginary modes";
+          const target = archive ? r.archive : preview ? null : record(r);
+          const label = preview
+            ? access === "dos"
+              ? "DOS only"
+              : "Details"
+            : archive
+              ? "Bands"
+              : file
+                ? "Full modes"
+                : "Load bands";
+          const go = () => (target ? openRecord(target) : setDetail(r));
           return (
             <div className="recordline" key={s + id}>
-              <button className="record" onClick={go}>
+              <button
+                className="record"
+                onClick={go}
+                onPointerEnter={(e) => {
+                  if (archive && e.pointerType === "mouse") suggest(target.url);
+                }}
+                onPointerLeave={() => suggest(null)}
+                onFocus={() => archive && suggest(target.url)}
+                onBlur={() => suggest(null)}
+                onPointerDown={() => archive && suggest(target.url, 0)}
+              >
                 <b title={f}>{subscript(f)}</b>
                 <code>mp-{id.split("-")[0]}</code>
                 <span
@@ -456,27 +400,31 @@ function Library({ load, open }) {
                   {s === "PX" && (
                     <small>
                       {variant(id)}
-                      {t === "kappa" || file === "phonix-gaas" ? " · κL" : ""}
+                      {archive ? " · Archive" : ""}
+                      <span className="narrow-access"> · {label}</span>
                     </small>
                   )}
                 </span>
-                <span>
-                  {preview
-                    ? "Preview"
-                    : archive
-                      ? "Bands"
-                      : file
-                        ? "View"
-                        : "Load"}
+                <span
+                  className={
+                    "availability " +
+                    (preview ? "summary" : archive ? "archived" : "")
+                  }
+                >
+                  {label}
                   <ChevronRight />
                 </span>
               </button>
               {s === "PX" && (
                 <a
                   className="icon"
-                  title="Open original Phonix record"
+                  title={
+                    archive
+                      ? "Phonix v2026.03.28 on Hugging Face"
+                      : "Revised Phonix page"
+                  }
                   aria-label={"Open Phonix source mp-" + id}
-                  href={pxUrl(id)}
+                  href={archive ? originalRecord(target) : pxUrl(id)}
                   target="_blank"
                   rel="noreferrer"
                 >
@@ -486,19 +434,24 @@ function Library({ load, open }) {
             </div>
           );
         })}
-        {items.length > 0 && !result.length && (
+        {catalog && !result.length && (
           <p>No matching calculations. Try another formula, MP ID or source.</p>
         )}
       </div>
       <p className="explain">
-        Search space groups with #216 or F-43m. Phonix uses archive groups. *
-        denotes a reference from another source with the same MP ID. Two groups
-        indicate ambiguous variants.
+        {accessFilter === "Imaginary modes"
+          ? "Archive paths with a sampled frequency below −0.1 cm⁻¹. This filter does not establish dynamical stability. "
+          : null}
+        Full modes include vibrations. Bands show a static crystal and the
+        Phonix v2026.03.28 dispersion, before the Born charge correction.
+        {filter === "Phonix"
+          ? " DOS only and Details can offer calculations from other sources."
+          : ""}
       </p>
       <p className="explain">
-        Bands opens an archived dispersion with a static crystal. Preview checks
-        for revised bands and shows available DOS. Only the external link opens
-        a new tab.
+        Search by element (Co), formula, MP ID, #216 or F-43m. * indicates a
+        space group from another source. Two values indicate different archive
+        variants.
       </p>
       <button className="inline" onClick={() => open("Documentation")}>
         Sources, licenses and attribution
@@ -684,19 +637,21 @@ function App() {
   const { m, s } = state;
   const symmetry = useSymmetry(m);
   const set = (k, v) => change((prev) => ({ ...prev, [k]: v }));
-  const cancel = () => {
+  const cancel = (keepPrefetch = false) => {
     loading.current?.terminate();
+    if (keepPrefetch !== true) cancelArchive();
     loading.current = null;
     setBusy("");
   };
   const load = useCallback((source) => {
-    cancel();
+    cancel(!!source.archiveId);
     open("");
     setError("");
     expand("");
-    const w = new Worker(new URL("./worker.js", import.meta.url), {
-      type: "module",
-    });
+    const archived = !!source.archiveId;
+    const w = archived
+      ? { terminate: cancelArchive }
+      : new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
     loading.current = w;
     const message =
       source.source === "ML"
@@ -704,42 +659,53 @@ function App() {
         : "Loading " + (source.formula || source.title);
     setBusy(message + "…");
     const fail = (msg) => {
+      if (loading.current !== w && active.current !== w) return;
       setError(msg);
       if (loading.current === w) cancel();
     };
+    function ready(m) {
+      if (loading.current !== w) return;
+      req.current++;
+      active.current?.terminate();
+      active.current = m.vectors ? w : null;
+      if (!m.vectors && !archived) w.terminate();
+      loading.current = null;
+      setState({ m, s: { ...source, formula: source.formula || m.formula } });
+      setVector(null);
+      setBusy("");
+      change({
+        ...defaults,
+        reps:
+          m.types.length <= 3
+            ? [3, 3, 2]
+            : m.types.length < 16
+              ? [2, 2, 2]
+              : [1, 1, 1],
+      });
+      select({ i: Math.floor(m.q.length * 0.16), b: Math.min(4, m.nb - 1) });
+    }
+    if (archived) {
+      readArchive(source.url).then(ready, (e) => {
+        if (e.name !== "AbortError") fail(e.message);
+      });
+      return;
+    }
     w.onerror = (e) =>
       fail(e.message || "The data worker stopped. Try a smaller input.");
     w.onmessage = ({ data }) => {
+      if (w !== loading.current && w !== active.current) return;
       if (data.error) return fail(data.error);
       if (data.progress !== undefined)
         return setBusy(message + " · " + Math.round(100 * data.progress) + "%");
-      if (data.meta) {
-        const m = data.meta;
-        active.current?.terminate();
-        active.current = w;
-        loading.current = null;
-        setState({ m, s: { ...source, formula: source.formula || m.formula } });
-        setVector(null);
-        setBusy("");
-        change({
-          ...defaults,
-          reps:
-            m.types.length <= 3
-              ? [3, 3, 2]
-              : m.types.length < 16
-                ? [2, 2, 2]
-                : [1, 1, 1],
-        });
-        select({ i: Math.floor(m.q.length * 0.16), b: Math.min(4, m.nb - 1) });
-        if (api.current?.canvas?.isConnected) api.current.reset();
-      } else if (data.key === req.current) setVector(data.vector);
+      if (data.meta) ready(data.meta);
+      else if (data.key === req.current && w === active.current)
+        setVector({ vector: data.vector, q: data.q });
     };
     w.postMessage({
       load: true,
       file: source.file,
       url: source.url ? new URL(source.url, document.baseURI).href : null,
       strain: source.strain,
-      bandKey: source.archiveId ? source.id : undefined,
     });
   }, []);
   useEffect(() => {
@@ -749,6 +715,11 @@ function App() {
       active.current?.terminate();
     };
   }, [load]);
+  useEffect(() => {
+    if (!m || navigator.connection?.saveData) return;
+    const timeout = setTimeout(() => loadCatalog().catch(() => {}), 650);
+    return () => clearTimeout(timeout);
+  }, [!!m]);
   const { i, b } = selection;
   useEffect(() => {
     if (m?.vectors) active.current.postMessage({ i, b, key: ++req.current });
@@ -796,9 +767,10 @@ function App() {
     () => ({
       ...p,
       theme: appearance.theme,
-      play: p.play && (!modal || modal === "Export"),
+      play:
+        p.play && wide !== "plot" && !busy && (!modal || modal === "Export"),
     }),
-    [p, modal, appearance.theme],
+    [p, modal, appearance.theme, wide, !!busy],
   );
   const modeTitle = "Mode " + (b + 1) + " / " + m?.nb;
   const reps = p.reps.join(" × ");
@@ -869,14 +841,15 @@ function App() {
               <div className="archiveNotice">
                 <Info size={16} />
                 <span>
-                  Phonix v2026.03.28 · mp-{s.archiveId} · No path eigenvectors.
-                  This archive predates the Born charge correction.
+                  Phonix v2026.03.28 · archive ID mp-{s.archiveId} · Static
+                  structure only. This archive predates the Born charge
+                  correction.
                   {unreliablePath(s.spaceGroup)
                     ? " Verify high-symmetry labels for this space group."
                     : ""}
                 </span>
                 <button className="inline" onClick={() => open("Import data")}>
-                  Import revised modes
+                  Import modes
                 </button>
               </div>
             )}
@@ -911,13 +884,7 @@ function App() {
                     {full("crystal")}
                   </div>
                   <CellLine m={m} result={symmetry} open={open} />
-                  <Crystal
-                    m={m}
-                    p={viewing}
-                    vector={vector}
-                    selection={selection}
-                    api={api}
-                  />
+                  <Crystal m={m} p={viewing} vector={vector} api={api} />
                   <div className="panelbottom player">
                     {m.vectors ? (
                       <>
@@ -1121,7 +1088,7 @@ function App() {
         <div className="status" role="status">
           <i />
           {busy}
-          <Icon label="Cancel loading" onClick={cancel}>
+          <Icon label="Cancel loading" onClick={() => cancel()}>
             <X />
           </Icon>
         </div>

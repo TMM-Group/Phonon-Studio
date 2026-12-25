@@ -23,13 +23,35 @@ export function useSize(ref) {
   }, [ref]);
   return s;
 }
-export function scale(m, unit, width, height, print = false) {
+// Assign closely spaced symmetry labels to separate baselines. Keep the
+// original tick position even when the text needs a small inset at the edge.
+function placeLabels(labels, fs, width) {
+  const ends = [];
+  for (const label of labels) {
+    let em = 0;
+    for (const c of label.s)
+      em += /[|I/]/.test(c)
+        ? 0.4
+        : /[₀-₉]/.test(c)
+          ? 0.5
+          : /[WM]/.test(c)
+            ? 1
+            : 0.82;
+    const half = (fs * em) / 2;
+    label.center = Math.max(half + 2, Math.min(label.x, width - half - 2));
+    const row = ends.findIndex((end) => label.center - half >= end + 4);
+    label.row = row < 0 ? ends.length : row;
+    ends[label.row] = label.center + half;
+  }
+  return ends.length;
+}
+export function scale(m, unit, width, height, print = false, fonts = 19) {
   const u = units[unit],
-    small = width < 450;
+    small = width < 450,
+    fs = print ? fonts : small ? 12 : 14;
   const left = print ? 87 : small ? 54 : 70,
     top = print ? 26 : 17,
-    right = width - (print ? 30 : 23),
-    bottom = height - (print ? 48 : 39);
+    right = width - (print ? 30 : 23);
   let low = 0,
     high = 0;
   for (const f of m.freq) {
@@ -48,7 +70,6 @@ export function scale(m, unit, width, height, print = false) {
     m.x.length === 1
       ? (left + right) / 2
       : left + ((right - left) * (m.x[i] - m.x[0])) / (m.x.at(-1) - m.x[0]);
-  const y = (v) => bottom - ((bottom - top) * (v - ymin)) / (ymax - ymin);
   const ticks = Array.from(
     { length: 1 + Math.round((ymax - ymin) / step) },
     (_, i) => +(ymin + i * step).toPrecision(6),
@@ -56,9 +77,11 @@ export function scale(m, unit, width, height, print = false) {
   const labels = [];
   for (const [i, s] of [...m.labels].sort((a, b) => a[0] - b[0])) {
     const prev = labels.at(-1);
-    if (prev && Math.abs(prev.x - x(i)) < 0.05) {
-      if (!prev.s.split(/[|/]/).includes(s))
-        prev.s = s.includes(prev.s) ? s : prev.s + "|" + s;
+    if (prev && prev.x === x(i)) {
+      if (prev.s !== s)
+        prev.s = [
+          ...new Set([...prev.s.split(/[|/]/), ...s.split(/[|/]/)]),
+        ].join("|");
     } else labels.push({ x: x(i), s });
   }
   if (!labels.length) {
@@ -68,7 +91,25 @@ export function scale(m, unit, width, height, print = false) {
       labels.push({ x: x(j), s: m.q.length === 1 ? "Γ" : m.x[j].toFixed(2) });
     }
   }
-  return { left, right, top, bottom, u, x, y, ticks, labels, small };
+  const rows = placeLabels(labels, fs, width);
+  const spacing = Math.ceil(fs * 1.2);
+  const extra = Math.min(Math.floor(height * 0.36), (rows - 1) * spacing);
+  const bottom = height - (print ? 48 : 39) - extra;
+  const y = (v) => bottom - ((bottom - top) * (v - ymin)) / (ymax - ymin);
+  return {
+    left,
+    right,
+    top,
+    bottom,
+    u,
+    x,
+    y,
+    ticks,
+    labels,
+    small,
+    fs,
+    spacing,
+  };
 }
 function line(m, b, g) {
   let d = "";
@@ -106,16 +147,32 @@ export function Plot({
         "var(--hi)",
       ];
   const g = useMemo(
-    () => scale(m, unit, width, height, print),
-    [m, unit, width, height, print],
+    () => scale(m, unit, width, height, print, fonts),
+    [m, unit, width, height, print, fonts],
   );
-  const { left, right, top, bottom, u, x, y, ticks, labels, small } = g;
-  const fs = print ? fonts : small ? 12 : 14;
+  const {
+    left,
+    right,
+    top,
+    bottom,
+    u,
+    x,
+    y,
+    ticks,
+    labels,
+    small,
+    fs,
+    spacing,
+  } = g;
   const [hover, setHover] = useState();
   function point(e) {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const px = ((e.clientX - rect.left) * width) / rect.width,
-      py = ((e.clientY - rect.top) * height) / rect.height;
+    // The hit rectangle excludes the axes. Use the SVG's own coordinate
+    // transform so the pointer and the plotted data share one origin.
+    const matrix = e.currentTarget.ownerSVGElement.getScreenCTM();
+    if (!matrix) return;
+    const { x: px, y: py } = new DOMPoint(e.clientX, e.clientY).matrixTransform(
+      matrix.inverse(),
+    );
     let q = 0,
       l = 0,
       h = m.q.length - 1;
@@ -151,17 +208,6 @@ export function Plot({
     yp = current ? y(value) : 0;
   const tag = current ? value.toFixed(2) + " " + unit : "",
     tw = tag.length * fs * 0.62 + 14;
-  let edge = -Infinity;
-  const visibleLabels = labels.map(({ x, s }, i) => {
-    const half = s.length * fs * 0.3;
-    if (
-      i !== labels.length - 1 &&
-      (x - half < edge + 3 || x + half > right - fs * 0.65)
-    )
-      return false;
-    edge = x + half;
-    return true;
-  });
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -188,7 +234,7 @@ export function Plot({
           </text>
         </g>
       ))}
-      {labels.map(({ x, s }, i) => (
+      {labels.map(({ x, s, center, row }, i) => (
         <g key={i}>
           <path
             d={"M" + x + " " + top + "V" + bottom}
@@ -197,11 +243,14 @@ export function Plot({
             strokeDasharray="4 5"
           />
           <path d={"M" + x + " " + bottom + "v5"} stroke={ink} />
-          {visibleLabels[i] && (
-            <text x={x} y={bottom + fs + 9} fill={ink} textAnchor="middle">
-              {s}
-            </text>
-          )}
+          <text
+            x={center}
+            y={bottom + fs + 9 + row * spacing}
+            fill={ink}
+            textAnchor="middle"
+          >
+            {s}
+          </text>
         </g>
       ))}
       <rect
@@ -301,11 +350,14 @@ export function Plot({
           style={{ cursor: "crosshair", touchAction: "none" }}
           onPointerMove={(e) => {
             const s = point(e);
-            if (e.buttons === 1) onPick(s);
+            if (s && e.buttons === 1) onPick(s);
             setHover(s);
           }}
           onPointerLeave={() => setHover(null)}
-          onPointerDown={(e) => onPick(point(e))}
+          onPointerDown={(e) => {
+            const s = point(e);
+            if (s) onPick(s);
+          }}
           onPointerUp={() => setHover(null)}
         />
       )}
@@ -315,7 +367,13 @@ export function Plot({
 export function Chart(props) {
   const ref = useRef(),
     [w, h] = useSize(ref),
-    [show, setShow] = useState([true, true]);
+    [visible, setShow] = useState([true, true]);
+  // Ordering by frequency cannot determine mode character near a crossing
+  // or an instability. Name the groups by the indices actually drawn.
+  const { nb } = props.m;
+  const show = nb <= 3 ? [true, false] : visible;
+  const groups = [nb === 1 ? "Branch 1" : "Branches 1–" + Math.min(3, nb)];
+  if (nb > 3) groups.push(nb === 4 ? "Branch 4" : "Branches 4–" + nb);
   return (
     <>
       <div
@@ -332,28 +390,23 @@ export function Chart(props) {
         />
       </div>
       <div className="legend">
-        {["Acoustic", "Optical"].map((s, i) =>
-          i && props.m.nb < 4 ? null : (
-            <button
-              key={s}
-              aria-pressed={show[i]}
-              title={
-                i
-                  ? "Branches 4 and above by index"
-                  : "First three branches by index"
-              }
-              onClick={() => {
-                const a = [...show];
-                a[i] = !a[i];
-                if (!a.some(Boolean)) a[1 - i] = true;
-                setShow(a);
-              }}
-            >
-              <i style={{ background: i ? "var(--hi)" : "var(--lo)" }} />
-              {s}
-            </button>
-          ),
-        )}
+        {groups.map((s, i) => (
+          <button
+            key={s}
+            disabled={nb <= 3}
+            aria-pressed={show[i]}
+            title="Grouped by branch index. Inspect eigenvectors to identify mode character."
+            onClick={() => {
+              const a = [...show];
+              a[i] = !a[i];
+              if (!a.some(Boolean)) a[1 - i] = true;
+              setShow(a);
+            }}
+          >
+            <i style={{ background: i ? "var(--hi)" : "var(--lo)" }} />
+            {s}
+          </button>
+        ))}
       </div>
     </>
   );

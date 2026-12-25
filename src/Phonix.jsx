@@ -76,8 +76,8 @@ export default function Phonix({ row, close, load, alternates, group }) {
   const [id, f, , , , , info] = row,
     [, old, sg] = info;
   const [dos, setDos] = useState(null),
-    [miss, setMiss] = useState(false),
-    [busy, setBusy] = useState(true),
+    [attempt, check] = useState(0),
+    [busy, setBusy] = useState(false),
     [failed, setFailed] = useState(false);
   const [embedded, setEmbedded] = useState(false);
   const page = pxUrl(id);
@@ -87,7 +87,7 @@ export default function Phonix({ row, close, load, alternates, group }) {
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 9000);
+    let timer;
     if (old)
       fetch("data/dos/" + (parseInt(id) % 32) + ".json.gz")
         .then(async (r) => {
@@ -124,13 +124,18 @@ export default function Phonix({ row, close, load, alternates, group }) {
         if (active) setBusy(false);
       }
     }
-    open();
+    if (attempt) {
+      setBusy(true);
+      setFailed(false);
+      timer = setTimeout(() => controller.abort(), 7000);
+      open();
+    }
     return () => {
       active = false;
       clearTimeout(timer);
       controller.abort();
     };
-  }, [id]);
+  }, [id, attempt]);
   return (
     <div className="pxdetail">
       <button className="back" onClick={close}>
@@ -171,50 +176,43 @@ export default function Phonix({ row, close, load, alternates, group }) {
           release.
         </p>
       )}
-      {embedded ? (
-        <iframe
-          sandbox="allow-scripts allow-same-origin"
-          referrerPolicy="no-referrer"
-          title="Original Phonix mode viewer"
-          src={page + "#crystal-structure-and-phonon-modes"}
-        />
-      ) : (
-        <img
-          className="pxplot"
-          alt="Phonix harmonic dispersion and density of states"
-          hidden={miss}
-          src={root + "fig_bandos_pr.png"}
-          onError={() => setMiss(true)}
-          referrerPolicy="no-referrer"
-        />
-      )}
-      <small role="status">
-        {busy
-          ? "Loading the revised Phonix dispersion…"
-          : failed && miss
-            ? "The publisher did not return the revised dispersion. Import the material archive or try the embedded viewer."
-            : failed
-              ? "Interactive data unavailable. Import the material archive for mode animation."
-              : ""}
-      </small>
-      {dos && (
+      <p className="explain">
+        {old
+          ? "DOS only · No verified dispersion is indexed for this record yet."
+          : "No verified dispersion is indexed for this record yet."}
+      </p>
+      {!!alternates.length && (
         <>
-          <h3>
-            Phonon density of states <small>Archive · mp-{old}</small>
-          </h3>
-          <DOS item={dos} />
+          <h3>Other calculations for the same MP ID</h3>
           <small>
-            Phonix v2026.03.28 · DOS only. This release predates the Born charge
-            correction.
+            These are separate calculations. Check the phase and path before
+            comparing.
           </small>
+          <div className="pxactions">
+            {alternates.map((a) => (
+              <button
+                className="btn outline"
+                key={a[2]}
+                onClick={() => load(record(a))}
+              >
+                {sources[a[2]]} bands
+              </button>
+            ))}
+          </div>
         </>
       )}
       <div className="pxactions">
+        <button
+          className="btn outline"
+          disabled={busy}
+          onClick={() => check((i) => i + 1)}
+        >
+          {busy ? "Checking source…" : "Check revised modes"}
+        </button>
         <button className="btn outline" onClick={() => setEmbedded(!embedded)}>
-          {embedded ? "Show figure" : "Embedded viewer"}
+          {embedded ? "Close viewer" : "Embedded viewer"}
         </button>
         <label className="btn primary">
-          {" "}
           <Upload /> Import modes
           <input
             type="file"
@@ -227,20 +225,30 @@ export default function Phonix({ row, close, load, alternates, group }) {
           />
         </label>
       </div>
-      {!!alternates.length && (
+      {failed && (
+        <small role="status">
+          The publisher did not return the revised dispersion. Try one of the
+          available calculations or import a local file.
+        </small>
+      )}
+      {embedded && (
+        <iframe
+          sandbox="allow-scripts allow-same-origin"
+          referrerPolicy="no-referrer"
+          title="Original Phonix mode viewer"
+          src={page + "#crystal-structure-and-phonon-modes"}
+        />
+      )}
+      {dos && (
         <>
-          <h3>Other calculations for the same MP ID</h3>
-          <div className="pxactions">
-            {alternates.map((a) => (
-              <button
-                className="btn outline"
-                key={a[2]}
-                onClick={() => load(record(a))}
-              >
-                {sources[a[2]]} bands
-              </button>
-            ))}
-          </div>
+          <h3>
+            Phonon density of states <small>Archive · mp-{old}</small>
+          </h3>
+          <DOS item={dos} />
+          <small>
+            Phonix v2026.03.28 · DOS only. This release predates the Born charge
+            correction.
+          </small>
         </>
       )}
       <p className="explain">

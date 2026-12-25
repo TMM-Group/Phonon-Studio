@@ -1,3 +1,6 @@
+import "../scripts/unbundle.mjs";
+import { unpack } from "../src/packedBands.js";
+import { parameters } from "../src/symmetry.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync as read } from "node:fs";
@@ -165,27 +168,45 @@ test("Each Phonix row has a formula and unique archive matches retain their volu
   assert.equal(info["25-volrelax"][1], "25");
   assert.equal(info["19"][1], "19");
   assert.equal(info["19-volrelax"][1], "19-2");
-  const cells = json("bands/cells");
-  const available = JSON.parse(
-    read("public/data/bands/available.json", "utf8"),
-  );
-  assert.equal(available.length, 185);
-  const shards = {};
-  for (const id of available) {
-    const num = parseInt(id) % 32;
-    const rows = (shards[num] ??= json("bands/" + num));
-    const cell = cells[id],
-      archiveBands = rows[id];
-    assert.ok(info[id][1] && cell && archiveBands, id);
-    const { m } = await parseJson({ cell, archiveBands });
+  // The DOS key from the summary must never select the tar file.
+  const verified = json("archive-index");
+  assert.equal(Object.keys(verified).length, 625);
+  for (const [id, key] of Object.entries({
+    19: "19-2",
+    "19-volrelax": "19",
+    25: "25",
+    "25-volrelax": "25-2",
+    149: "149-2",
+    "149-volrelax": "149",
+  }))
+    assert.equal(verified[id][0], key);
+  assert.equal(verified["2392"][0], "2392-2");
+  assert.ok(!Object.values(verified).some((row) => row[0] === "2392"));
+  for (const id of Object.keys(verified)) {
+    const j = unpack(read("public/data/archive/" + id + ".psb"));
+    const { m } = await parseJson(j);
     assert.equal(m.nb, 3 * m.types.length, id);
     assert.equal(m.vectors, false);
     assert.ok(m.pathOnly && m.labels.length >= 2, id);
     assert.ok(m.freq.every(Number.isFinite), id);
+    assert.equal(
+      verified[id][3],
+      Math.min(...j.archiveBands.frequencies.map((row) => Math.min(...row))),
+    );
     if (id === "7") {
       assert.equal(m.nb, 18);
       assert.equal(m.q.length, 280);
     }
+    if (id === "1022") {
+      assert.equal(m.nb, 9);
+      assert.equal(m.q.length, 353);
+    }
+    if (id === "149" || id === "149-volrelax")
+      assert.ok(
+        Math.abs(
+          parameters(m.lattice).volume - (id === "149" ? 40.12695 : 40.1657),
+        ) < 1e-5,
+      );
   }
   let count = 0;
   for (let n = 0; n < 32; n++) {

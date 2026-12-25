@@ -349,29 +349,72 @@ export async function parseJson(j, strain, progress = () => {}) {
   }
   return fromBuffer(m, buf);
 }
+export function frequencyCSV(m) {
+  const header = ["distance"];
+  for (let b = 1; b <= m.nb; b++) header.push("band_" + b + "_THz");
+  // Keep the original distance and THz column positions. A final segment
+  // column preserves discontinuities even if two paths share a distance.
+  header.push("segment");
+  const rows = [header.join(",")];
+  for (const [j, [start, end]] of m.seg.entries()) {
+    for (let i = start; i < end; i++) {
+      const values = m.freq.subarray(i * m.nb, (i + 1) * m.nb);
+      rows.push(m.x[i] + "," + values.join(",") + "," + (j + 1));
+    }
+  }
+  return rows.join("\n");
+}
 export function table(text, name) {
-  const rows = text
+  const lines = text
     .trim()
     .split(/\r?\n/)
     .map((l) => l.trim())
-    .filter((l) => l && !/^[#!]/.test(l))
-    .map((l) => l.split(/[\s,]+/).map(Number));
-  if (rows[0]?.some(isNaN) && /csv$/i.test(name)) rows.shift();
-  const nb = rows[0]?.length - 1;
+    .filter((l) => l && !/^[#!]/.test(l));
+  const csv = /csv$/i.test(name);
+  const header =
+    csv && lines[0]?.split(/[\s,]+/).some(isNaN) ? lines.shift() : "";
+  const segmented = /[\s,]segment$/i.test(header);
+  const rows = lines.map((l) => l.split(/[\s,]+/).map(Number));
+  const nb = rows[0]?.length - (segmented ? 2 : 1);
   check(
     nb > 0 &&
-      rows.every((r) => r.length === nb + 1 && r.every(Number.isFinite)),
+      (!segmented || header.split(/[\s,]+/).length === rows[0].length) &&
+      rows.every(
+        (r) => r.length === rows[0].length && r.every(Number.isFinite),
+      ),
     "Expected distance and one column per mode.",
   );
+  const seg = [];
+  let start = 0;
+  for (let i = 0; i < rows.length; i++) {
+    if (segmented)
+      check(
+        Number.isSafeInteger(rows[i].at(-1)),
+        "Expected an integer segment index.",
+      );
+    // Older exports omit the segment. Repeated distances indicate separate
+    // samples at a path junction and must not create a vertical line.
+    if (
+      i &&
+      (segmented
+        ? rows[i].at(-1) !== rows[i - 1].at(-1)
+        : rows[i][0] === rows[i - 1][0])
+    ) {
+      seg.push([start, i]);
+      start = i;
+    }
+  }
+  seg.push([start, rows.length]);
   const factor = /\.gp$/i.test(name) ? 1 / CM : 1;
+  const freq = new Float64Array(rows.length * nb);
+  for (let i = 0; i < rows.length; i++)
+    for (let b = 0; b < nb; b++) freq[i * nb + b] = rows[i][b + 1] * factor;
   return {
     m: finish({
       q: rows.map(() => [0, 0, 0]),
       x: rows.map((r) => r[0]),
-      freq: Float64Array.from(
-        rows.flatMap((r) => r.slice(1)),
-        (v) => v * factor,
-      ),
+      freq,
+      seg,
       nb,
       types: [],
       vectors: false,

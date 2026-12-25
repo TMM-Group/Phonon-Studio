@@ -1,4 +1,5 @@
 import { dot } from "./data.js";
+import { modes } from "./crystal.js";
 // Analytic sphere impostors and cylindrical strips. Only uniforms change on a frame.
 const vs = `#version 300 es
 precision highp float;
@@ -8,17 +9,31 @@ uniform vec2 shift, screen, phase;
 uniform float size, arrow;
 uniform highp int kind;
 uniform highp sampler2D atoms;
-uniform int atomCount;
+uniform int atomCount, siteCount, atomBase;
+uniform ivec2 repeats;
+uniform vec3 wave;
 layout(location=1) in vec3 cell;
 out vec2 uv;
 out vec3 color;
 out float radius;
-vec4 attr(int idx,int slot){
- int k=idx*4+slot;
+vec4 texel(int k){
  return texelFetch(atoms,ivec2(k%1024,k/1024),0);
 }
+vec4 attr(int idx,int slot){
+ return texel(atomBase+idx*2+slot);
+}
+// Translation R contributes exp(i*q.R) once. Fold this phase into the two
+// frame coefficients so every translated image can use the same basis data.
 vec3 motion(int idx){
- return phase.x*attr(idx,2).xyz+phase.y*attr(idx,3).xyz;
+ if(phase.x==0. && phase.y==0.) return vec3(0.);
+ int site=idx%siteCount;
+ int cellIndex=idx/siteCount;
+ vec3 translation=vec3(cellIndex/(repeats.x*repeats.y),
+   (cellIndex/repeats.y)%repeats.x,cellIndex%repeats.y);
+ float angle=dot(wave,translation);
+ float c=cos(angle),s=sin(angle);
+ vec2 weights=mat2(c,-s,s,c)*phase;
+ return weights.x*texel(site*2).xyz+weights.y*texel(site*2+1).xyz;
 }
 vec3 pos(int idx){
  return camera*(attr(idx,0).xyz+motion(idx));
@@ -36,8 +51,8 @@ void main(){
   p=camera*cell;
  }else{
   vec3 a,b;
-  if(kind==1){vec2 ends=attr(i+atomCount,0).xy; a=pos(int(ends.x));b=pos(int(ends.y));radius=.105;}
-  else { a=pos(i); vec3 v=camera*motion(i);b=a+v*arrow;radius=.05; }
+  if(kind==1){vec2 ends=texel(atomBase+2*atomCount+i).xy; a=pos(int(ends.x));b=pos(int(ends.y));radius=.105;}
+  else { vec3 v=camera*motion(i);a=camera*attr(i,0).xyz+v;b=a+v*arrow;radius=.05; }
   vec2 delta=b.xy-a.xy;
   vec2 perp=vec2(-delta.y,delta.x)/max(.00001,length(delta));
   p=mix(a,b,corner.x*.5+.5);p.xy+=perp*corner.y*radius*(kind==2?3.:1.);
@@ -111,6 +126,10 @@ export function renderer(canvas) {
       "arrow",
       "kind",
       "atomCount",
+      "siteCount",
+      "atomBase",
+      "repeats",
+      "wave",
     ].map((k) => [k, gl.getUniformLocation(program, k)]),
   );
   const tex = gl.createTexture();
@@ -118,7 +137,7 @@ export function renderer(canvas) {
   for (let f of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER])
     gl.texParameteri(gl.TEXTURE_2D, f, gl.NEAREST);
   const edges = gl.createBuffer();
-  let last, mode, buffer;
+  let last, previousMode, scratch, modeWidth, modeHeight;
   return {
     gpu: true,
     dispose() {
@@ -126,43 +145,79 @@ export function renderer(canvas) {
       gl.deleteTexture(tex);
       gl.deleteProgram(program);
     },
-    draw(g, u, r, [scale, dx, dy], p, t) {
-      if (g !== last) {
+    draw(g, mode, r, [scale, dx, dy], p, t) {
+      // Texture layout: two texels per input site (dynamic), two per
+      // displayed atom (static), then one per bond (static).
+      const rebuild = g !== last;
+      if (rebuild) {
         gl.uniform1i(U.atomCount, g.n);
-
+        gl.uniform1i(U.siteCount, g.sites);
+        gl.uniform2i(U.repeats, g.reps[1], g.reps[2]);
         gl.bindBuffer(gl.ARRAY_BUFFER, edges);
         gl.bufferData(gl.ARRAY_BUFFER, g.edges, gl.STATIC_DRAW);
         gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
         gl.vertexAttribDivisor(1, 0);
-        buffer = new Float32Array(
-          Math.ceil((g.n + g.bonds.length / 2) / 256) * 4096,
-        );
-        for (let k = 0; k < g.bonds.length; k += 2) {
-          buffer[(g.n + k / 2) * 16] = g.bonds[k];
-          buffer[(g.n + k / 2) * 16 + 1] = g.bonds[k + 1];
-        }
-        for (let i = 0; i < g.n; i++)
-          buffer.set(g.atoms.subarray(i * 7, i * 7 + 7), i * 16);
+        modeWidth = Math.min(g.sites * 2, 1024);
+        modeHeight = Math.ceil((g.sites * 2) / 1024);
+        scratch = new Float32Array(modeWidth * modeHeight * 4);
         last = g;
-        mode = null;
       }
-      if (u !== mode) {
-        for (let i = 0; i < g.n; i++) {
-          buffer.set(u.subarray(i * 6, i * 6 + 3), i * 16 + 8);
-          buffer.set(u.subarray(i * 6 + 3, i * 6 + 6), i * 16 + 12);
-        }
-        gl.texImage2D(
-          gl.TEXTURE_2D,
-          0,
-          gl.RGBA32F,
-          1024,
-          buffer.length / 4096,
-          0,
-          gl.RGBA,
-          gl.FLOAT,
-          buffer,
+      if (rebuild || mode !== previousMode) {
+        const v = mode?.vector;
+        if (v) {
+          for (let i = 0; i < g.sites; i++) {
+            const k = 8 * i;
+            for (let j = 0; j < 3; j++) {
+              scratch[k + j] = v[6 * i + j];
+              scratch[k + j + 4] = v[6 * i + 3 + j];
+            }
+          }
+        } else scratch.fill(0);
+        const q = mode?.q ?? [0, 0, 0];
+        gl.uniform3f(
+          U.wave,
+          ...q.map((v) => (v - Math.round(v)) * 2 * Math.PI),
         );
-        mode = u;
+        if (rebuild) {
+          const base = scratch.length / 4;
+          gl.uniform1i(U.atomBase, base);
+          const count = base + g.n * 2 + g.bonds.length / 2;
+          const buffer = new Float32Array(Math.ceil(count / 1024) * 4096);
+          buffer.set(scratch);
+          for (let i = 0; i < g.n; i++) {
+            const k = (base + 2 * i) * 4;
+            for (let j = 0; j < 7; j++) buffer[k + j] = g.atoms[7 * i + j];
+          }
+          for (let i = 0; i < g.bonds.length; i += 2) {
+            const k = (base + 2 * g.n + i / 2) * 4;
+            buffer[k] = g.bonds[i];
+            buffer[k + 1] = g.bonds[i + 1];
+          }
+          gl.texImage2D(
+            gl.TEXTURE_2D,
+            0,
+            gl.RGBA32F,
+            1024,
+            buffer.length / 4096,
+            0,
+            gl.RGBA,
+            gl.FLOAT,
+            buffer,
+          );
+        } else {
+          gl.texSubImage2D(
+            gl.TEXTURE_2D,
+            0,
+            0,
+            0,
+            modeWidth,
+            modeHeight,
+            gl.RGBA,
+            gl.FLOAT,
+            scratch,
+          );
+        }
+        previousMode = mode;
       }
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -177,11 +232,8 @@ export function renderer(canvas) {
         (2 * scale) / canvas.width,
         (2 * scale) / canvas.height,
       );
-      gl.uniform2f(
-        U.phase,
-        Math.cos(t) * p.amplitude,
-        Math.sin(t) * p.amplitude,
-      );
+      const amplitude = mode ? p.amplitude : 0;
+      gl.uniform2f(U.phase, Math.cos(t) * amplitude, Math.sin(t) * amplitude);
       gl.uniform1f(U.size, p.size);
       gl.uniform1f(U.arrow, 6);
       const draw = (kind, n) => {
@@ -198,17 +250,25 @@ export function renderer(canvas) {
         draw(1, g.bonds.length / 2);
       }
       draw(0, g.n);
-      if (p.vectors) draw(2, g.n);
+      if (p.vectors && amplitude) draw(2, g.n);
     },
   };
 }
 // Portable fallback for software-only or remote desktops.
 function cpu(canvas) {
   const ctx = canvas.getContext("2d");
+  let last, previousMode, u;
   return {
     gpu: false,
     dispose() {},
-    draw(g, u, r, [scale, dx, dy], p, t) {
+    draw(g, mode, r, [scale, dx, dy], p, t) {
+      if (g !== last || previousMode !== mode) {
+        u = modes(g, mode?.vector, mode?.q);
+        last = g;
+        previousMode = mode;
+      }
+      const ca = Math.cos(t),
+        sa = Math.sin(t);
       const w = canvas.width,
         h = canvas.height;
       ctx.clearRect(0, 0, w, h);
@@ -219,9 +279,7 @@ function cpu(canvas) {
       ];
       const move = (i) =>
         [0, 1, 2].map(
-          (k) =>
-            p.amplitude *
-            (Math.cos(t) * u[i * 6 + k] + Math.sin(t) * u[i * 6 + k + 3]),
+          (k) => p.amplitude * (ca * u[i * 6 + k] + sa * u[i * 6 + k + 3]),
         );
       const coords = Array.from({ length: g.n }, (_, i) =>
         project(move(i).map((v, k) => g.atoms[i * 7 + k] + v)),

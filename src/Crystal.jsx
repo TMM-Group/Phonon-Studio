@@ -1,9 +1,9 @@
 import React, { useRef, useEffect, useMemo } from "react";
-import { geometry, modes, camera, fit, palette } from "./crystal.js";
+import { countAtoms, geometry, camera, fit, palette } from "./crystal.js";
 import { renderer } from "./render.js";
 import { useSize } from "./Chart.jsx";
 const view = [1.137, -0.054, 0.76];
-export default function Crystal({ m, vector, selection, p, api }) {
+export default function Crystal({ m, vector: mode, p, api }) {
   const holder = useRef(),
     canvas = useRef(),
     axis = useRef(),
@@ -12,11 +12,16 @@ export default function Crystal({ m, vector, selection, p, api }) {
     zoom = useRef(1),
     tick = useRef(0);
   const [w, h] = useSize(holder);
-  const g = useMemo(() => geometry(m, p.reps, p.cutoff), [m, p.reps, p.cutoff]);
-  const u = useMemo(
-    () => modes(g, vector, m.q[selection.i]),
-    [g, vector, selection.i, m],
-  );
+  useEffect(() => {
+    angle.current = [...view];
+    zoom.current = 1;
+    tick.current = 0;
+  }, [m]);
+  const cutoff =
+    p.bonds && p.style === "Ball and stick" && countAtoms(m, p.reps) <= 24000
+      ? p.cutoff
+      : 0;
+  const g = useMemo(() => geometry(m, p.reps, cutoff), [m, p.reps, cutoff]);
   useEffect(() => {
     const engine = renderer(canvas.current);
     eng.current = engine;
@@ -24,7 +29,8 @@ export default function Crystal({ m, vector, selection, p, api }) {
   }, []);
   useEffect(() => {
     let raf,
-      last = 0,
+      last = performance.now(),
+      inView = !!canvas.current.offsetWidth,
       dirty = true,
       rot,
       box,
@@ -92,7 +98,7 @@ export default function Crystal({ m, vector, selection, p, api }) {
       }
       eng.current.draw(
         g,
-        u,
+        mode,
         rot,
         box,
         {
@@ -108,16 +114,34 @@ export default function Crystal({ m, vector, selection, p, api }) {
         tick.current,
       );
     };
-    const step = (now) => {
-      if (!document.hidden && p.play && vector) {
-        if (now - last >= (eng.current.gpu ? 14 : 32)) {
-          tick.current += Math.min(80, now - last) * 0.004 * p.speed;
-          last = now;
-          paint();
-        }
-      }
-      if (p.play && vector) raf = requestAnimationFrame(step);
+    const animate = !!(p.play && mode && p.amplitude && p.speed);
+    const schedule = () => {
+      if (!raf && !document.hidden && inView && (animate || dirty))
+        raf = requestAnimationFrame(step);
     };
+    const step = (now) => {
+      raf = undefined;
+      if (document.hidden || !inView) return;
+      const advance = animate && now - last >= (eng.current.gpu ? 14 : 32);
+      if (advance) {
+        tick.current += Math.min(80, now - last) * 0.004 * p.speed;
+        last = now;
+      }
+      if (advance || dirty) paint();
+      schedule();
+    };
+    const sync = () => {
+      cancelAnimationFrame(raf);
+      raf = undefined;
+      last = performance.now();
+      schedule();
+    };
+    const observer = new IntersectionObserver(([entry]) => {
+      inView = entry.isIntersecting;
+      sync();
+    });
+    observer.observe(el);
+    document.addEventListener("visibilitychange", sync);
     const reset = (v = view) => {
       angle.current = [...v];
       zoom.current = 1;
@@ -130,7 +154,7 @@ export default function Crystal({ m, vector, selection, p, api }) {
       angle.current[1] += (e.clientY - drag[1]) * 0.009;
       drag = [e.clientX, e.clientY];
       dirty = true;
-      paint();
+      schedule();
     };
     const wheel = (e) => {
       e.preventDefault();
@@ -139,7 +163,7 @@ export default function Crystal({ m, vector, selection, p, api }) {
         Math.min(5, zoom.current * Math.exp(-0.001 * e.deltaY)),
       );
       dirty = true;
-      paint();
+      schedule();
     };
     el.onpointerdown = (e) => {
       el.setPointerCapture(e.pointerId);
@@ -174,14 +198,17 @@ export default function Crystal({ m, vector, selection, p, api }) {
         }
       },
     };
-    paint();
-    step(performance.now());
+    // Let the dispersion reach the browser before issuing large WebGL draws.
+    if (!document.hidden && inView) dirty = true;
+    schedule();
     return () => {
       api.current = null;
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", sync);
       cancelAnimationFrame(raf);
       el.removeEventListener("wheel", wheel);
     };
-  }, [w, h, g, u, p, vector, api]);
+  }, [w, h, g, mode, p, api]);
   return (
     <div ref={holder} className="viewport">
       <canvas

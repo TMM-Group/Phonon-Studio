@@ -1,0 +1,235 @@
+import { decode } from "./data.js";
+import { featured, sources, variant } from "./catalog.js";
+import { archiveUrl, feed } from "./archive.js";
+import { groupAt, symbol } from "./symmetry.js";
+
+export const normalize = (s) =>
+  s
+    .trim()
+    .toLowerCase()
+    .replace(/[₀-₉]/g, (d) => String("₀₁₂₃₄₅₆₇₈₉".indexOf(d)));
+const symbols = Array.from({ length: 231 }, (_, i) => normalize(symbol(i)));
+const elements = new Set(
+  "H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm Yb Lu Hf Ta W Re Os Ir Pt Au Hg Tl Pb Bi Po At Rn Fr Ra Ac Th Pa U Np Pu Am Cm Bk Cf Es Fm Md No Lr Rf Db Sg Bh Hs Mt Ds Rg Cn Nh Fl Mc Lv Ts Og".split(
+    " ",
+  ),
+);
+export const filters = [
+  "All records",
+  "Bands only",
+  "Full modes",
+  "Archive bands",
+  "DOS only",
+  "Imaginary modes",
+  "Fixed volume",
+  "Volume relaxed",
+  "Multiple sources",
+];
+
+function valid(a, id) {
+  return (
+    Array.isArray(a) &&
+    a.length === 5 &&
+    /^\d+(?:-\d+)?$/.test(a[0]) &&
+    a[0].split("-")[0] === id.split("-")[0] &&
+    Number.isInteger(a[1]) &&
+    a[1] > 0 &&
+    a[1] <= 230 &&
+    ["harm", "kappa"].includes(a[2]) &&
+    Number.isFinite(a[3]) &&
+    /^[0-9a-f]{16}$/.test(a[4])
+  );
+}
+// Yield to clicks and animation between batches, including background index upgrades.
+const yieldUI = () =>
+  globalThis.scheduler?.yield?.() ??
+  new Promise((resolve) => setTimeout(resolve, 0));
+export async function buildCatalog(
+  [index, ph, info, seed, symmetry],
+  extra = {},
+) {
+  const groups = {
+    ...symmetry,
+    PX: { ...symmetry?.PX },
+    nims: new Set(symmetry?.nims),
+  };
+  const rows = [],
+    byId = new Map(),
+    seen = new Set();
+  let ready = 0;
+  const add = (r) => {
+    const [id, f, s, t, file] = r;
+    if (seen.has(s + id)) return;
+    seen.add(s + id);
+    const base = id.split("-")[0];
+    const row = [...r];
+    if (s === "PX") {
+      const meta = info[id];
+      const entry = seed[id];
+      const local = !!entry && entry[5] !== "remote";
+      const archive = local ? entry : extra[id] || entry?.slice(0, 5);
+      const hasBands = valid(archive, id);
+      if (hasBands) {
+        groups.PX[id] = archive[1];
+        row.archive = {
+          id,
+          formula: f,
+          source: "PX",
+          title: variant(id) + " · Phonix archive",
+          archiveId: archive[0],
+          spaceGroup: archive[1],
+          url: archiveUrl(id, archive, local),
+        };
+        row.minimum = archive[3];
+        if (!file) row[3] = archive[2];
+      }
+      row[6] = meta;
+      row[7] = file
+        ? "modes"
+        : hasBands
+          ? "archive"
+          : meta?.[1]
+            ? "dos"
+            : "details";
+      if (file || hasBands) ready++;
+    } else row[7] = file ? "modes" : "linked";
+    const group = groupAt(groups, s, id);
+    row.sg = group?.options || (group?.number ? [group.number] : []);
+    row.base = "mp-" + base;
+    row.lower = f.toLowerCase();
+    row.text = (f + " mp-" + id + " " + (t || "")).toLowerCase();
+    row.elements = " " + (f.match(/[A-Z][a-z]?/g) || []).join(" ") + " ";
+    if (!byId.has(row.base)) byId.set(row.base, []);
+    byId.get(row.base).push(row);
+    rows.push(row);
+  };
+  featured.forEach(add);
+  for (let i = 0; i < index.length; i++) {
+    add(index[i]);
+    if (i % 2000 === 1999) await yieldUI();
+  }
+  for (let i = 0; i < ph.length; i++) {
+    const [id, t] = ph[i];
+    add([id, info[id][0], "PX", t]);
+    if (i % 2000 === 1999) await yieldUI();
+  }
+  // Stable partition keeps featured materials first and verified bands ahead of summaries.
+  const accessible = rows.filter(isBand);
+  return {
+    items: accessible.concat(rows.filter((r) => !isBand(r))),
+    groups,
+    byId,
+    ready,
+  };
+}
+export function isBand(r) {
+  return !["dos", "details"].includes(r[7]);
+}
+export function matchRows(catalog, query, source, filter) {
+  const q = normalize(query),
+    sg = /^(?:sg\s*|#)(\d{1,3})$/.exec(q)?.[1];
+  const exact = /^mp-\d+$/.test(q);
+  const terms = query
+    .trim()
+    .split(/\s+/)
+    .map((t) => [normalize(t), elements.has(t) ? " " + t + " " : null]);
+  const selected = exact ? catalog.byId.get(q) || [] : catalog.items;
+  if (!q && source === "All sources" && filter === "All records")
+    return selected;
+  const matches = [],
+    rest = [];
+  for (const row of selected) {
+    if (source !== "All sources" && sources[row[2]] !== source) continue;
+    const access = row[7];
+    if (
+      (filter === "Bands only" && !isBand(row)) ||
+      (filter === "Full modes" && access !== "modes") ||
+      (filter === "Archive bands" && !row.archive) ||
+      (filter === "DOS only" && access !== "dos") ||
+      (filter === "Imaginary modes" && !(row.minimum < -0.1)) ||
+      (filter === "Fixed volume" &&
+        (row[2] !== "PX" || row[0].includes("-"))) ||
+      (filter === "Volume relaxed" && !row[0].endsWith("-volrelax")) ||
+      (filter === "Multiple sources" &&
+        !catalog.byId.get(row.base).some((r) => r[2] !== row[2]))
+    )
+      continue;
+    if (
+      q &&
+      !exact &&
+      !(sg
+        ? row.sg.includes(+sg)
+        : terms.every(([word, element]) =>
+            element
+              ? row.elements.includes(element)
+              : row.text.includes(word) ||
+                row.sg.some((n) => symbols[n] === word),
+          ))
+    )
+      continue;
+    (row.lower === q ? matches : rest).push(row);
+  }
+  return matches.concat(rest);
+}
+
+let base,
+  catalog,
+  refreshing,
+  refreshAt = 0;
+const listeners = new Set();
+async function read(url, options = {}) {
+  const res = await fetch(url, { credentials: "omit", ...options });
+  if (!res.ok) throw Error("Catalog unavailable");
+  return JSON.parse(decode(new Uint8Array(await res.arrayBuffer())));
+}
+function update(value) {
+  catalog = value;
+  for (const fn of listeners) fn(value);
+}
+export function currentCatalog() {
+  return catalog;
+}
+export function subscribe(fn) {
+  listeners.add(fn);
+  if (catalog) fn(catalog);
+  return () => listeners.delete(fn);
+}
+export function loadCatalog() {
+  if (!base) {
+    base = Promise.all(
+      ["index", "phonix", "phonix-info", "archive-index", "symmetry"].map(
+        (name) => {
+          const promise = read("data/" + name + ".json.gz");
+          return name === "symmetry" ? promise.catch(() => null) : promise;
+        },
+      ),
+    )
+      .then(async (x) => {
+        update(await buildCatalog(x));
+        return x;
+      })
+      .catch((e) => {
+        base = null;
+        throw e;
+      });
+  }
+  return base.then((local) => {
+    if (!refreshing && Date.now() > refreshAt) {
+      refreshAt = Date.now() + 5 * 60 * 1000;
+      refreshing = read(feed + "index.json.gz", {
+        signal: AbortSignal.timeout?.(12000),
+      })
+        .then(async (extra) => {
+          if (Object.keys(extra).some((k) => !local[3][k]))
+            update(await buildCatalog(local, extra));
+        })
+        .catch(() => {
+          refreshAt = Date.now() + 60000;
+        })
+        .finally(() => {
+          refreshing = null;
+        });
+    }
+    return catalog;
+  });
+}

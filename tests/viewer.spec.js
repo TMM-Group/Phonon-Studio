@@ -68,7 +68,7 @@ test("Appearance, Phonix rows and switching between archived and interactive mod
     "N₂",
     "N₂",
   ]);
-  await page.getByLabel("Bands only").check();
+  await select("Availability", "Bands only");
   await expect(page.locator(".record b").nth(1)).toHaveText("S");
   await page.locator(".record b").nth(1).click();
   await expect(page.locator("footer")).toContainText("18 branches");
@@ -105,17 +105,23 @@ test("Missing upstream files keep the user in the library and distinguish DOS fr
   page,
   context,
 }) => {
+  await page.route("https://raw.githubusercontent.com/**", (route) =>
+    route.abort(),
+  );
   await page.route("https://phonix-db.org/**", (route) => route.abort());
   await page.goto("/");
   await page.getByRole("button", { name: "Data library", exact: true }).click();
   await page.getByLabel("Database").selectOption({ label: "Phonix" });
-  await page.getByPlaceholder("Formula, MP ID or space group").fill("mp-1022");
+  await page
+    .getByPlaceholder("Formula, MP ID or space group")
+    .fill("mp-504211");
   await page.locator(".record b").first().click();
   await expect(page.locator(".dosplot")).toBeVisible();
   await expect(page.locator(".pxdetail")).toContainText("DOS only");
+  await page.getByRole("button", { name: "Check revised modes" }).click();
   await expect(page.locator(".pxdetail")).toContainText("did not return");
   await page.getByRole("button", { name: "Results", exact: true }).click();
-  await expect(page.locator(".record b").first()).toHaveText("K₂S");
+  await expect(page.locator(".record b").first()).toHaveText("LiSn(PO₃)₃");
   expect(context.pages()).toHaveLength(1);
 });
 
@@ -153,4 +159,70 @@ test("Space-group search, cell details and no overlap with the 3D viewport", asy
         .evaluate((d) => d.scrollWidth <= d.clientWidth),
     ).toBeTruthy();
   }
+});
+
+test("Cached Phonix switching, independent of upstream, with verified Si settings", async ({
+  page,
+}) => {
+  await page.route("https://phonix-db.org/**", (route) => route.abort());
+  await page.route("https://raw.githubusercontent.com/**", (route) =>
+    route.abort(),
+  );
+  const files = [];
+  page.on("request", (r) => {
+    if (r.url().includes(".psb")) files.push(r.url());
+  });
+  await page.goto("/");
+  await expect(page.locator(".scene")).toBeVisible();
+  async function choose(id, index = 0) {
+    await page
+      .getByRole("button", { name: "Data library", exact: true })
+      .click();
+    await page
+      .getByLabel("Database", { exact: true })
+      .selectOption({ label: "Phonix" });
+    await page
+      .getByPlaceholder("Formula, MP ID or space group")
+      .fill("mp-" + id);
+    await page.locator(".record").nth(index).click();
+    await expect(page.locator(".material .ident")).toHaveText("mp-" + id);
+  }
+  await choose("1022");
+  await expect(page.locator("footer")).toContainText(
+    "353 q points · 9 branches",
+  );
+  await expect(page.locator(".archiveNotice")).toContainText("mp-1022");
+  await choose("149");
+  await expect(page.locator(".archiveNotice")).toContainText("mp-149-2");
+  await choose("149", 1);
+  await expect(page.locator(".title")).toContainText("Volume relaxed");
+  await expect(page.locator(".archiveNotice")).not.toContainText("mp-149-2");
+  await choose("1022");
+  expect(files.filter((url) => url.includes("/1022.psb"))).toHaveLength(1);
+  await expect(page.locator(".status.error")).toHaveCount(0);
+});
+test("Cancelling a slow archive keeps the current material, then permits a new pick", async ({
+  page,
+}) => {
+  await page.route("**/1022.psb*", async (route) => {
+    await new Promise((r) => setTimeout(r, 1200));
+    await route.abort().catch(() => {});
+  });
+  await page.goto("/");
+  await expect(page.locator(".scene")).toBeVisible();
+  await page.getByRole("button", { name: "Data library", exact: true }).click();
+  await page
+    .getByLabel("Database", { exact: true })
+    .selectOption({ label: "Phonix" });
+  await page.getByPlaceholder("Formula, MP ID or space group").fill("mp-1022");
+  await page.locator(".record").first().click();
+  await page.getByRole("button", { name: "Cancel loading" }).click();
+  await expect(page.locator(".material strong")).toHaveText("GaAs");
+  await page.getByRole("button", { name: "Data library", exact: true }).click();
+  await page
+    .getByLabel("Database", { exact: true })
+    .selectOption({ label: "Phonix" });
+  await page.locator(".record").nth(1).click();
+  await expect(page.locator(".material strong")).toHaveText("S");
+  await expect(page.locator(".status.error")).toHaveCount(0);
 });

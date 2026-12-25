@@ -1785,7 +1785,7 @@ main:has(.archiveNotice) .workspace {
 }
 @media (max-width: 394px) {
   .pager span:first-child {
-    width: 100%;
+    width: auto;
   }
   .onlybands {
     margin-right: auto;
@@ -1912,7 +1912,7 @@ dialog.wide {
   display: grid;
   grid-template-columns:
     minmax(0, 1.05fr) minmax(95px, 0.93fr) minmax(123px, 1fr)
-    minmax(145px, 1.25fr) 88px;
+    minmax(145px, 1.25fr) 112px;
   gap: 6px;
   align-items: center;
 }
@@ -2038,5 +2038,73 @@ dialog.wide {
   }
   .columnNames {
     font-size: 10px;
+  }
+}
+
+.legend button:disabled {
+  opacity: 1;
+}
+.coverage:not(:empty) {
+  margin-right: auto;
+  color: var(--mint);
+}
+.record .availability.archived {
+  color: var(--mint);
+}
+.record .availability.summary {
+  color: var(--muted);
+}
+.narrow-access {
+  display: none;
+}
+.recordline .rowSource small {
+  font-size: 11.5px;
+}
+.pxactions {
+  flex-wrap: wrap;
+}
+@media (max-width: 720px) {
+  .filters {
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+  .filters .search {
+    flex: 1 1 100%;
+  }
+  .filters .select {
+    flex: 1;
+    min-width: 0;
+  }
+  .filters select {
+    width: 100%;
+    font-size: 12px;
+  }
+  .recordline .rowSource small {
+    font-size: 10.5px;
+  }
+  .narrow-access {
+    display: inline;
+    color: var(--mint);
+  }
+}
+@media (max-width: 540px) {
+  .pager {
+    flex-wrap: wrap;
+  }
+  .pager .coverage:not(:empty) {
+    font-size: 11px;
+    margin: 0 0 0 auto;
+  }
+  .pager:has(.coverage:not(:empty))::after {
+    content: "";
+    width: 100%;
+    order: 1;
+  }
+  .pager:has(.coverage:not(:empty)) span:nth-child(3),
+  .pager:has(.coverage:not(:empty)) .icon {
+    order: 2;
+  }
+  .pager:has(.coverage:not(:empty)) span:nth-child(3) {
+    margin-right: auto;
   }
 }

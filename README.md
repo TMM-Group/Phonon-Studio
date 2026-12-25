@@ -9,9 +9,11 @@ An English-language phonon workbench for GitHub Pages. Start with the Phonix GaA
 - Click or drag on the dispersion. Left and right step through q points, up and down change modes, and Space toggles playback. Click the mode number for exact indices. Drag the structure to orbit, scroll to zoom, double-click to reset.
 - **Appearance** switches between Dark, Light, Dusk, Paper and the system preference. Your choice stays on this device. Figure colors are selected separately.
 - **Data library** lists 39,577 calculations across three sources. Search by formula, MP ID, group symbol such as `F-43m`, or group number such as `#216`. Select the row to stay in Studio. Only the separate source icon opens Phonix. Materials Project and PhononDB files are requested from their hosts on demand, subject to availability and CORS.
-- **Phonix** includes formulas for 28,094 entries. Use **Bands only** to select locally available dispersions in this source. The GaAs example includes harmonic modes. Another 185 entries have archived bands and static structures. Without this filter, **Preview** requests revised data from the provider and offers archived DOS where available. DOS alone cannot reconstruct the branches or mode displacements. For a full mode viewer, import a revised material archive or its harmonic JSON.
+- **Phonix** lists 28,094 catalog entries. Verified dispersions appear first. Choose **Bands only** to hide summaries, **Archive bands** for the historical calculations or **Full modes** for bundled interactive examples. The default GaAs example uses the revised release. The archive filter selects its older calculation. **DOS only** opens the available density of states and, where possible, links to independent calculations in other databases. Check the phase, path and calculation settings when comparing them.
+- **Archive coverage** grows as the [data workflow](https://github.com/TMM-Group/Phonon-Studio/actions/workflows/archive.yml) processes the [Hugging Face release](https://huggingface.co/datasets/phonix-db/phonix-full). The Phonix list displays the current count. The first three verified batches include 625 catalog matches. Further data are indexed from the public `phonix-data` branch. Only one small record is loaded per selection. See [data notices](DATA.md) before using historical calculations for research.
+- **Filters** include fixed volume, volume relaxed, multiple sources and imaginary modes. The last filter checks for a frequency below −0.1 cm⁻¹ on an archived path. It is a search aid. An unobserved instability can exist elsewhere in the Brillouin zone. Exact element symbols such as `Co` search by species.
 - **Structure details** opens from the line directly below the crystal title. Read the conventional lattice there and compare its cell lengths, angles, site count and volume with the input cell in the dialog. Symmetry uses the undistorted sites in the source structure and is independent of playback, rotation and supercell display. Moyo runs in a separate WebAssembly worker with a starting tolerance of 0.001 Å. For inputs over 2,048 sites, a timeout or failed identification, the viewer shows the original cell parameters. The library's groups are source metadata or precomputed estimates. See [provenance and exceptions](DATA.md).
-- **Export** provides SVG and vector PDF with 90 or 180 mm widths, PNG at 300 or 600 dpi, and 1200 dpi at 90 mm. Choose Journal, Monochrome, Colorblind safe, Viridis or Studio. Download a crystal image with transparent or solid background, a 5-second WebM where supported, or a CSV of frequencies in THz. Copy the citation before publication. Export uses all branches and omits the interactive marker.
+- **Export** provides SVG and vector PDF with 90 or 180 mm widths, PNG at 300 or 600 dpi, and 1200 dpi at 90 mm. Choose Journal, Monochrome, Colorblind safe, Viridis or Studio. Download a crystal image with transparent or solid background, a 5-second WebM where supported, or a CSV of frequencies in THz with a segment column for disconnected paths. Copy the citation before publication. Export uses all branches and omits the interactive marker.
 
 ## Input formats
 
@@ -80,9 +82,11 @@ Regenerate the tables with `python scripts/examples.py chgnet`, `python scripts/
 
 ## Numerical and performance notes
 
-The plotted frequency is signed for unstable modes. Acoustic and optical colors denote branch indices 1–3 and 4 onward, respectively. Degeneracies, crossings, ordering, and instabilities can invalidate this identification. Inspect the eigenvectors. The plotted paths use straight segments between samples. Phonopy eigenvectors are divided by the square root of the atomic mass and include the basis phase. Explicit Phononwebsite and MP displacements use their supplied complex components. Translated cells contribute the phase 2π q·R. Animation speed and amplitude are visual controls.
+The plotted frequency is signed for unstable modes. Colors group branches 1–3 and 4 onward by index. Inspect the eigenvectors to determine their physical character, particularly for unstable crystals and crossings. The plotted paths use straight segments between samples. Phonopy eigenvectors are divided by the square root of the atomic mass and include the basis phase. Explicit Phononwebsite and MP displacements use their supplied complex components. Translated cells contribute the phase 2π q·R. Animation speed and amplitude are visual controls.
 
-WebGL 2 instancing draws shaded spheres and rods. The shader updates displacements with two phase coefficients, avoiding per-frame atom uploads. A spatial hash limits neighbor checks. The bond model uses approximate covalent radii in Å. The cell outline covers the displayed repeat block. A Canvas 2D fallback supports machines without WebGL. Repetitions are limited to 100,000 displayed atoms with bonds disabled above 24,000. Rendering capacity depends on the device.
+Each archived spectrum uses lossless, column-wise delta coding with float64 escapes. A dedicated worker verifies the transfer checksum on secure origins, decodes the selected dispersion and returns the plot before symmetry analysis completes. Hover or keyboard focus can prefetch one archive file. A bounded in-memory cache keeps up to 16 recently viewed archive records with an estimated 12 MiB budget. Selection changes cancel stale requests. The public index refreshes in the background.
+
+WebGL 2 instancing draws shaded spheres and rods. Changing modes uploads the complex displacements of the basis sites. The GPU applies the translation phase across the supercell. The shader updates displacements with two phase coefficients, avoiding per-frame atom uploads. A spatial hash limits neighbor checks. The bond model uses approximate covalent radii in Å. The cell outline covers the displayed repeat block. A Canvas 2D fallback supports machines without WebGL. Repetitions are limited to 100,000 displayed atoms with bonds disabled above 24,000. Rendering capacity depends on the device.
 
 Workers stream canonical uncompressed band.yaml lines and record eigenvector byte offsets. One selected mode is read on demand. Compressed text and JSON still require full decompression and JSON parsing. MP displacements use float32 storage. Runtime dynamical matrices retain eigenvectors for one q point. Frequencies use float64. Use uncompressed YAML for very large jobs.
 
@@ -95,13 +99,33 @@ npm run dev
 npm run build
 ```
 
-Use Node 22.12+ or 24. The build outputs dist with relative URLs for subpath hosting. GitHub Pages uses the Actions workflow in this repository. For a catalog refresh, review the current providers and terms first. No API keys belong in this repository. Run `python scripts/catalog.py` to update the public IDs. For the archived metadata and structures use the [summary](https://huggingface.co/datasets/phonix-db/phonix-summary), the [first batch](https://huggingface.co/datasets/phonix-db/phonix-full/tree/main/subset_tar) and the [NIMS directory](https://raw.githubusercontent.com/atztogo/phonondb/main/mdr/phonondb/README.md). The archive importer checks the source hashes. The symmetry indexer uses curl and caches group numbers outside the repository.
+Use Node 22.12+ or 24. To avoid fetching the separate data history when cloning, use `git clone --single-branch --branch main https://github.com/TMM-Group/Phonon-Studio.git`. The build outputs dist with relative URLs for subpath hosting. GitHub Pages uses the Actions workflow in this repository. For a catalog refresh, review the current providers and terms first. No API keys belong in this repository. Run `python scripts/catalog.py` to update the public IDs. For the archived metadata and structures use the [summary](https://huggingface.co/datasets/phonix-db/phonix-summary), the [first batch](https://huggingface.co/datasets/phonix-db/phonix-full/tree/main/subset_tar) and the [NIMS directory](https://raw.githubusercontent.com/atztogo/phonondb/main/mdr/phonondb/README.md). The archive importer checks the source hashes. The symmetry indexer uses curl and caches group numbers outside the repository.
 
 ```sh
 python -m pip install pyarrow ase spglib==2.8.0
-python scripts/phonix_archive.py summary.parquet --batch data_0000001-0001000.tar.gz
+python scripts/phonix_archive.py summary.parquet
 python scripts/symmetry.py summary.parquet nims.md ../group-cache
 ```
+
+### Rebuild the historical dispersions
+
+The manifest in `scripts/phonix-batches.json` pins the Hugging Face revision, byte sizes and LFS SHA-256 hashes. Use Python 3.11+ for the archive tools. With the first three original tarballs in your current directory, reproduce the seed with
+
+```sh
+python3 - <<'PYTHON'
+from pathlib import Path
+from scripts.build_phonix_bands import build
+import json
+batches = json.loads(Path('scripts/phonix-batches.json').read_text())
+for i, (name, size, sha) in enumerate(batches['files'][:3], 1):
+    assert Path(name).stat().st_size == size
+    build(Path(name), Path('tmp') / str(i), sha256=sha)
+PYTHON
+python3 scripts/bundle_phonix.py tmp/1 tmp/2 tmp/3
+npm test
+```
+
+Vite expands source ZIPs into single-record files. The manual **Build verified Phonix data** workflow resumes incomplete batches. It can transfer hundreds of GB in total, so it runs only on a manifest change or explicit dispatch. Four independent jobs publish only checked records to `phonix-data`. The Pages workflow mirrors up to 500 MiB of additional records and references the remainder on the data branch. Raw calculation bundles and credentials are never committed.
 
 Confirm the coverage tests before publishing. Archive-only calculations must remain labeled separately from the revised Phonix release.
 

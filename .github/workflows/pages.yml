@@ -2,6 +2,10 @@ name: Test and publish Pages
 on:
   push:
     branches: [main]
+  workflow_run:
+    workflows: ["Build verified Phonix data"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,10 +29,21 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: python3 -m unittest discover -s tests
       - run: npm test
-      - name: Cache selected public Phonix examples
-        run: python3 scripts/phonix_samples.py
       - run: npm run build
+      - name: Read the public data snapshot
+        id: snapshot
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          ref: phonix-data
+          path: archive-data
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Mirror common spectra on the same origin
+        if: steps.snapshot.outcome == 'success'
+        run: python3 scripts/mirror_phonix.py archive-data dist
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

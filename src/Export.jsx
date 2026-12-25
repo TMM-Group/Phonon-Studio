@@ -1,7 +1,7 @@
 import React, { useState, useRef } from "react";
 import { Plot, themes } from "./Chart.jsx";
 import { credit } from "./catalog.js";
-import { units } from "./data.js";
+import { frequencyCSV } from "./data.js";
 import { Download, Copy, Check } from "lucide-react";
 function save(blob, name) {
   const url = URL.createObjectURL(blob);
@@ -72,20 +72,7 @@ export default function Export({ m, s, api, unit, Select, p, set, selection }) {
     work(true);
     try {
       if (kind === "Data table") {
-        const rows = [
-          [
-            "distance",
-            ...Array.from(
-              { length: m.nb },
-              (_, j) => "band_" + (j + 1) + "_THz",
-            ),
-          ].join(","),
-        ];
-        for (let i = 0; i < m.q.length; i++)
-          rows.push(
-            [m.x[i], ...m.freq.slice(i * m.nb, (i + 1) * m.nb)].join(","),
-          );
-        save(new Blob([rows.join("\n")], { type: "text/csv" }), base + ".csv");
+        save(new Blob([frequencyCSV(m)], { type: "text/csv" }), base + ".csv");
       } else if (kind === "Citation") {
         save(new Blob([cite + "\n"], { type: "text/plain" }), base + ".txt");
       } else if (kind === "Mode video") {
@@ -284,8 +271,8 @@ export default function Export({ m, s, api, unit, Select, p, set, selection }) {
       )}
       {kind === "Data table" && (
         <p>
-          CSV with source path distance and one column per branch, in THz. Keep
-          the citation with your data.
+          CSV with path distance, one THz column per branch and a final segment
+          index. Plot each segment separately to preserve path breaks.
         </p>
       )}
       <details open={kind === "Citation"}>

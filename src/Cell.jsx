@@ -2,14 +2,17 @@ import React, { useEffect, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { symbol, parameters, conciseCell, crystalSystem } from "./symmetry.js";
 
+const measured = new WeakMap();
 export function useSymmetry(m) {
   const [result, set] = useState(null);
   useEffect(() => {
     if (!m?.lattice || !m.types.length || m.types.length > 2048) return;
+    if (measured.has(m)) return;
     let worker, timer;
     const finish = (data) => {
       clearTimeout(timer);
       worker?.terminate();
+      if (data) measured.set(m, data);
       set({ lattice: m.lattice, data });
     };
     try {
@@ -29,7 +32,9 @@ export function useSymmetry(m) {
     };
   }, [m]);
   if (!m?.types.length || m.types.length > 2048) return null;
-  return result?.lattice === m.lattice ? result.data : undefined;
+  return (
+    measured.get(m) ?? (result?.lattice === m.lattice ? result.data : undefined)
+  );
 }
 export function Group({ number }) {
   if (!number) return <>—</>;
