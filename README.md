@@ -1,6 +1,6 @@
 # Phonon Studio
 
-[Open the visualizer](https://tmm-group.github.io/Phonon-Studio/) · [Import a calculation](#input-formats) · [Predict phonons](#predict-from-a-structure) · [Data, licenses and citations](DATA.md)
+[Open the visualizer](https://tmm-group.github.io/Phonon-Studio/) · [Import a calculation](#input-formats) · [Predict phonons](#predict-from-a-structure) · [Acknowledgments](#acknowledgments) · [Data, licenses and citations](DATA.md)
 
 Inspired by Henrique Miranda’s [Phononwebsite](https://github.com/henriquemiranda/phononwebsite), TMM Group developed Phonon Studio to connect phonon dispersion curves with atomic motion. Select a branch and a q point to see how atoms vibrate when eigenvectors are available. You can also search public calculations, explore large supercells and prepare figures for publication.
 
@@ -14,7 +14,7 @@ Inspired by Henrique Miranda’s [Phononwebsite](https://github.com/henriquemira
 | Study the effect of strain | Explore 16 crystals at seven strains using force constants computed with CHGNet, MACE-MP-0b3 or NEP89. A [local workflow](#predict-from-a-structure) handles your own structures. |
 | Assign Γ modes | Obtain IR, Raman and hyper-Raman selection rules, then identify individual branches with Γ eigenvectors. |
 | Follow an instability | Export a [frozen-mode scan](#scan-a-frozen-phonon) to POSCAR and CIF. Evaluate energies in the browser with NEP89 or load DFT results. |
-| Show coordination | Draw periodic polyhedra and export [editable arrow overlays and looping GIFs](#crystal-figures-and-movies). |
+| Show coordination | Choose which element pairs to connect, adjust bond distances and draw periodic polyhedra. Export [editable arrow overlays and looping GIFs](#crystal-figures-and-movies). |
 | Prepare a figure | Export vector SVG or PDF at 90 or 180 mm, choose a high-resolution PNG or save the underlying branch frequencies as CSV. Figure styles are independent of the interface theme. |
 
 Studio reuses Phononwebsite’s dynamical matrix code under the [BSD 3-Clause license](public/phononwebsite-LICENSE.txt). See the [software credits](DATA.md#figures-models-and-software) for the upstream revision and dependencies.
@@ -71,6 +71,9 @@ python scripts/frozen_scan.py scan.zip --model chgnet --output energies.csv
 
 ## Crystal figures and movies
 
+- Open **Crystal structure → Bond pairs** or **Structure settings → Bond pairs**. In BaTiO₃, choose **Only** on the Ti–O row to isolate Ti–O connections. Toggle other pairs individually or enable or disable all pairs together. Set **Min** and **Max** in Å to include both endpoints. Nearest-distance hints cover separations up to 5 Å. Use ↑ and ↓ inside a distance field to adjust it by 0.01 Å. Clear the field for automatic values. You can reset one row or restore all defaults. Switching materials clears the overrides.
+- In the standard view, bonds connect sites within the displayed supercell. The default cutoff scales the sum of the covalent radii. In the polyhedral view, pair rules filter the sticks from each center to its periodic neighbors. The automatic upper limit follows the coordination shell. **Neighbor shell** controls the faces independently. Bond settings affect the drawing and image exports only. They leave POSCAR and CIF coordinates unchanged. For the 4.000 Å cubic BaTiO₃ example in a 2 × 2 × 2 display, Ti–O alone gives 36 sticks at 2.000 Å. With Ti polyhedra, periodic vertices complete the eight octahedra and give 48 sticks. These counts describe the view, not a bond order or an independent measurement of chemical bonding.
+- The viewer skips ordinary bonds above 24,000 displayed atoms. If a distance range produces too many contacts to render safely, Studio shows a warning and hides the full set of bonds. Narrow the range or use fewer repeats.
 - Toggle **Polyhedra** beside the crystal title. In **Structure settings**, choose the central element, neighbor shell and opacity. The initial shell extends to 1.18 times the nearest distance. Periodic images complete boundary shells. Center-to-vertex sticks replace ordinary bonds while the shell is visible. Closed polyhedra require 4–16 neighbors, with limits of 4,000 displayed atoms and 2,000 polyhedra. Check the shell before interpreting a coordination environment.
 - Choose **Export → Crystal image** for an equilibrium structure with optional projected displacement arrows. Choose the arrow color, relative length and phase. **Auto phase** maximizes the sum of squared projected displacements. Rotation and crystal style carry over and the full structure is fitted to the output frame. SVG keeps the arrows as editable paths over a high-resolution PNG crystal layer. The maximum width is 4,252 pixels at 90 mm and 1,200 dpi or at 180 mm and 600 dpi.
 - Choose **Export → Mode GIF** for one repeating cycle with 16–40 frames at up to 1,920 × 1,440 pixels. Animation is illustrative. Both motion and arrows require eigenvectors. A GIF uses a limited color palette, so use the PNG or SVG for the printed figure.
@@ -193,3 +196,69 @@ Vite expands source ZIPs into single-record files. The manual **Build verified P
 Confirm the coverage tests before publishing. Archive-only calculations must remain labeled separately from the revised Phonix release.
 
 For optional browser checks, run `npx playwright install chromium` followed by `npm run build` and `npm run e2e`. The tests exercise a 54,000-atom repeat, filtering, Si, the cubic perovskite model and three export formats.
+
+## Acknowledgments
+
+We thank Henrique Miranda and the [Phononwebsite](https://henriquemiranda.github.io/phononwebsite/phonon.html) contributors for the original interactive phonon viewer, the numerical routines and the converted data that helped make Phonon Studio possible. We also thank the researchers and maintainers of the databases, models and software below.
+
+When publishing a figure or calculation, cite the original record, the method and the particular model version you used. Describe any transformations applied to the data. [DATA.md](DATA.md) records version differences, attribution requirements and known limitations. Software licenses and data rights are separate.
+
+### Phonon data
+
+The [catalog](scripts/catalog.py) brings together 28,094 Phonix, 9,970 PhononDB and 1,513 Materials Project entries. Those are searchable records. Availability of frequencies, structures and eigenvectors varies by source. Studio also provides its own calculated examples, described [below](#interatomic-potentials-and-reference-calculations).
+
+| Source | How Studio uses it | Credit and terms |
+| --- | --- | --- |
+| [Phonix](https://phonix-db.org/) | The [revised release](https://phonix-db.org/ver2026.03.28.1/index.html) supplies the catalog and GaAs modes. The earlier v2026.03.28 [summary](https://huggingface.co/datasets/phonix-db/phonix-summary) and [full archive](https://huggingface.co/datasets/phonix-db/phonix-full) supply DOS, structures and [ALAMODE](https://alamode.readthedocs.io/) dispersion tables. The archive predates the Born effective charge correction. | [M. Ohnishi et al. (2026)](https://doi.org/10.1038/s41524-026-02033-w) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · [Access terms](https://phonix-db.org/terms.html) |
+| [PhononDB](https://github.com/atztogo/phonondb) | The [NIMS directory](https://github.com/atztogo/phonondb/blob/main/mdr/phonondb/README.md) links individual calculations. Studio uses [Phononwebsite’s converted files](https://github.com/henriquemiranda/phononwebsite/tree/cc5d0c7801bcef5b1b43c67fbaa7c4e2d1806b5f/data/phonondb2017) and bundles a Si example. | [A. Togo, NIMS MDR](https://doi.org/10.48505/nims.4197) · [Si record](https://mdr.nims.go.jp/datasets/634c64a4-2849-47ae-9011-f53d1cf6bcac?locale=en) under CC BY 4.0. Check each record’s rights and credit the converter. |
+| [Materials Project](https://materialsproject.org/) | Studio indexes the [Phononwebsite catalog](https://github.com/henriquemiranda/phononwebsite/blob/cc5d0c7801bcef5b1b43c67fbaa7c4e2d1806b5f/data/mpdb/models.json) and requests selected DFPT spectra from [AWS Open Data](https://docs.materialsproject.org/downloading-data/aws-opendata) on demand. | [A. Jain et al. (2013)](https://doi.org/10.1063/1.4812323) · [G. Petretto et al. (2018)](https://doi.org/10.1038/sdata.2018.65) · [MP terms](https://materialsproject.org/about/terms) and applicable contributor terms |
+
+### Code and assets in the viewer
+
+| Component | Contribution and license |
+| --- | --- |
+| [Phononwebsite source](https://github.com/henriquemiranda/phononwebsite/tree/cc5d0c7801bcef5b1b43c67fbaa7c4e2d1806b5f) | Four files in [src/vendor](src/vendor) implement dynamical matrices, non-analytic corrections and diagonalization under [BSD-3-Clause](public/phononwebsite-LICENSE.txt). The [WebAssembly solver](https://github.com/henriquemiranda/phononwebsite/blob/cc5d0c7801bcef5b1b43c67fbaa7c4e2d1806b5f/wasm/eigen_solver.cpp) uses [Eigen](https://libeigen.gitlab.io/) under [MPL 2.0](https://www.mozilla.org/MPL/2.0/). |
+| [Moyo](https://github.com/spglib/moyo) ([`@spglib/moyo-wasm`](https://www.npmjs.com/package/@spglib/moyo-wasm)) · [K. Shinohara (2026)](https://doi.org/10.6084/m9.figshare.31081162.v1) | The WebAssembly package identifies crystal symmetry and supplies the operations and Wyckoff positions used for Γ analysis. Available under MIT or Apache-2.0. Studio includes the [MIT notice](public/moyo-license.txt). |
+| [React and React DOM](https://github.com/facebook/react) · [Lucide React](https://github.com/lucide-icons/lucide) | Interface components under MIT and icons under ISC, with MIT notices for icons derived from [Feather](https://github.com/feathericons/feather). |
+| [js-yaml](https://github.com/nodeca/js-yaml) · [fflate](https://github.com/101arrowz/fflate) | YAML parsing, decompression and ZIP export, both under MIT. |
+| [jsPDF](https://github.com/parallax/jsPDF) · [svg2pdf.js](https://github.com/yWorks/svg2pdf.js) · [gifenc](https://github.com/mattdesl/gifenc) | Vector PDF export and animated GIF encoding, all under MIT. |
+| [Inter](https://github.com/rsms/inter) via [Fontsource](https://fontsource.org/fonts/inter) · [DejaVu Sans](https://dejavu-fonts.github.io/) | Interface text under [SIL OFL 1.1](public/inter-license.txt) and a subset of DejaVu Sans for plot labels under the [DejaVu and Bitstream Vera terms](public/font-license.txt). |
+
+<details>
+<summary>Package names and indirect dependencies</summary>
+
+The ten direct browser dependencies in [package.json](package.json) are `react`, `react-dom`, `lucide-react`, `@fontsource-variable/inter`, `@spglib/moyo-wasm`, `js-yaml`, `fflate`, `jspdf`, `svg2pdf.js` and `gifenc`. We also thank the contributors to the indirect packages recorded in the [lockfile](package-lock.json). This list includes optional PDF features and type declarations. A session loads only the code it needs.
+
+- Rendering and graphics — [canvg](https://github.com/canvg/canvg), [html2canvas](https://github.com/niklasvh/html2canvas), [rgbcolor](https://github.com/yetzt/node-rgbcolor), [stackblur-canvas](https://github.com/flozz/StackBlur), [svg-pathdata](https://github.com/nfroidure/svg-pathdata), [svgpath](https://github.com/fontello/svgpath) and [fast-png](https://github.com/image-js/fast-png).
+- Document processing and text — [DOMPurify](https://github.com/cure53/DOMPurify) (`dompurify`), [cssesc](https://github.com/mathiasbynens/cssesc), [specificity](https://github.com/keeganstreet/specificity), [css-line-break](https://github.com/niklasvh/css-line-break), [text-segmentation](https://github.com/niklasvh/text-segmentation) and [utrie](https://github.com/niklasvh/utrie).
+- Data and compatibility — [base64-arraybuffer](https://github.com/niklasvh/base64-arraybuffer), [iobuffer](https://github.com/image-js/iobuffer), [pako](https://github.com/nodeca/pako), [argparse](https://github.com/nodeca/argparse), [core-js](https://github.com/zloirock/core-js), [@babel/runtime](https://github.com/babel/babel), [regenerator-runtime](https://github.com/facebook/regenerator), [raf](https://github.com/chrisdickinson/raf), [performance-now](https://github.com/braveg1rl/performance-now), [scheduler](https://github.com/facebook/react/tree/main/packages/scheduler) and [DefinitelyTyped](https://github.com/DefinitelyTyped/DefinitelyTyped) (`@types/pako`, `@types/raf`, `@types/trusted-types`).
+
+</details>
+
+### Interatomic potentials and reference calculations
+
+The [example generator](scripts/examples.py) uses the three potentials below to calculate force constants offline. The 336 examples span 16 crystals, seven strain settings and three models. The BaTiO₃ reference energy scans also use these models. Studio distributes the derived results. Model weights stay with their providers.
+
+| Potential | Source and reference | Where it runs |
+| --- | --- | --- |
+| [CHGNet](https://chgnet.lbl.gov/) v0.3.0 | [B. Deng et al. (2023)](https://doi.org/10.1038/s42256-023-00716-3) · [Code and modified BSD terms](https://github.com/CederGroupHub/chgnet/blob/main/LICENSE) | Offline examples and local calculations through the CHGNet ASE calculator. |
+| [MACE-MP-0b3 medium](https://github.com/ACEsuit/mace-foundations/releases/tag/mace_mp_0b3) | [I. Batatia et al. (2025)](https://doi.org/10.1063/5.0297006) · [MACE](https://github.com/ACEsuit/mace) and the [0b3 model](https://github.com/ACEsuit/mace-foundations) under MIT | Offline examples and local calculations with the double-precision MACE calculator. |
+| [NEP89, 20250409](https://github.com/brucefan1983/GPUMD/tree/v4.9/potentials/nep/nep89_20250409) | [T. Liang et al. (2026)](https://doi.org/10.1038/s43588-026-01009-6) · [Z. Fan et al. (2022)](https://doi.org/10.1063/5.0106617) · [GPUMD v4.9](https://github.com/brucefan1983/GPUMD/tree/v4.9) software under GPLv3. Check the provider’s terms for weights. | Calorine evaluates the offline examples. Studio’s [independent energy evaluator](src/nep89.js) reads the original weights on request for browser scans. |
+
+### Scientific tools and optional local workflows
+
+- [ASE](https://ase-lib.org/) (LGPL-2.1-or-later, [Larsen et al.](https://doi.org/10.1088/1361-648X/aa680e)) handles structures and calculators. [Phonopy](https://phonopy.github.io/phonopy/) (BSD-3-Clause, [Togo](https://doi.org/10.7566/JPSJ.92.012001) and [Togo et al.](https://doi.org/10.1088/1361-648X/acd831)) generates displacements and reconstructs force constants. [NumPy](https://numpy.org/) and [PyTorch](https://pytorch.org/) provide numerical and model support under BSD-3-Clause.
+- [Calorine](https://calorine.materialsmodeling.org/) (MPL 2.0, [Lindgren et al.](https://doi.org/10.21105/joss.06264)) supplies the CPU NEP calculator. Local predictions use [SeeK-path](https://github.com/materialscloud-org/seekpath) (MIT, [Hinuma et al.](https://doi.org/10.1016/j.commatsci.2016.10.015)) for automatic band paths. The optional [DPA4C adapter](https://docs.deepmodeling.com/projects/deepmd/en/latest/model/dpa4c.html) requires [DeePMD-kit](https://github.com/deepmodeling/deepmd-kit) (LGPLv3) and a user-supplied checkpoint.
+- [spglib](https://github.com/spglib/spglib) ([BSD-3-Clause](public/spglib-license.txt), [Togo et al.](https://doi.org/10.1080/27660400.2024.2384822)) provided the offline symmetry index and international symbols. [Apache Arrow / PyArrow](https://arrow.apache.org/docs/python/) (Apache-2.0) reads the Phonix Parquet summary.
+
+### Design and scientific references
+
+- [Phononwebsite](https://github.com/henriquemiranda/phononwebsite) inspired the side-by-side dispersion and crystal views. Selecting a q point and branch links the curve to the corresponding motion. The code table above identifies the numerical routines used directly.
+- [MatterViz](https://github.com/janosh/matterviz) by Janosh Riebesell and contributors ([MIT](https://github.com/janosh/matterviz/blob/main/license)) inspired the [coordination polyhedra](https://github.com/janosh/matterviz/blob/ef4b7fcc35bc3b563e755931de0ce681b9330724/src/lib/structure/polyhedra.ts) and [element-pair distance controls](https://github.com/janosh/matterviz/blob/ef4b7fcc35bc3b563e755931de0ce681b9330724/src/lib/structure/bonding.ts). Studio implements its own periodic neighbor search, polyhedra and rendering. The [bond table](src/bonds.js) uses 53 covalent radii matching [Cordero et al. (2008)](https://doi.org/10.1039/B801115J) and a 1.35 Å display estimate for unlisted elements. Distances are a visual guide to coordination.
+- The [Bilbao Crystallographic Server’s SAM tool](https://cryst.ehu.eus/rep/sam.html) ([Kroumova et al.](https://doi.org/10.1080/0141159031000076110)) supplied the corundum reference for checking Γ selection rules. The server’s [Structure Data Converter & Editor](https://www.cryst.ehu.eus/cgi-bin/cryst/programs/mcif2vesta/index.php?blank=true) inspired the amplitude interval and intermediate-structure download workflow. Studio computes the representations and generates files locally.
+- [spgrep-modulation](https://github.com/phonopy/spgrep-modulation) ([BSD-3-Clause](https://github.com/phonopy/spgrep-modulation/blob/develop/LICENSE)) is a reference for symmetry-resolved distortions. Studio independently constructs a scan along one selected eigenvector. For isotropy subgroups and symmetry-selected order-parameter directions, see the [upstream documentation](https://phonopy.github.io/spgrep-modulation/).
+
+### Development and hosting
+
+- [Node.js](https://github.com/nodejs/node/blob/main/LICENSE) (MIT with separate dependency notices) and the [npm CLI](https://github.com/npm/cli) (Artistic-2.0) run the build. [Vite](https://github.com/vitejs/vite), its [React plugin](https://github.com/vitejs/vite-plugin-react) (`@vitejs/plugin-react`) and [Prettier](https://github.com/prettier/prettier) use MIT. [Playwright](https://github.com/microsoft/playwright) (`@playwright/test`, Apache-2.0) runs browser tests.
+- [GitHub Actions](.github/workflows) builds the data and publishes the viewer on [GitHub Pages](https://pages.github.com/). See the [package lock](package-lock.json) for resolved versions and the [published package notices](https://tmm-group.github.io/Phonon-Studio/licenses.txt) for license texts.

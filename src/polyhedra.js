@@ -1,3 +1,4 @@
+import { acceptContact, bondTable, speciesWarning } from "./bonds.js";
 import { cart, dot } from "./data.js";
 
 // Construct shells once in the equilibrium basis. A shell vertex is an input
@@ -158,7 +159,7 @@ function shell(m, site, ratio, dual, budget) {
   return triangles.length ? { neighbors, triangles } : false;
 }
 
-export function withPolyhedra(g, m, selected, ratio = 1.18) {
+export function withPolyhedra(g, m, selected, ratio = 1.18, overrides = {}) {
   const center = m.types.includes(selected) ? selected : defaultCenter(m);
   const unavailable = (warning) => ({
     ...g,
@@ -195,6 +196,9 @@ export function withPolyhedra(g, m, selected, ratio = 1.18) {
     );
   const count = (shells.length * g.n) / g.sites;
   if (count > 2000) return unavailable("Over 2,000 polyhedra. Reduce repeats.");
+  const table = bondTable(m.types, g.types, 1, overrides, true);
+  if (!table) return unavailable(speciesWarning);
+  const { matrix, siteTypes, pairs } = table;
   const images = new Map(),
     shifts = [],
     extra = [],
@@ -233,7 +237,11 @@ export function withPolyhedra(g, m, selected, ratio = 1.18) {
         const key = Math.max(source, id) * g.n + Math.min(source, id);
         if (!drawn.has(key)) {
           drawn.add(key);
-          sticks.push(source, id);
+          // Only filter the spokes. A hidden bond must not open a face or
+          // change the coordination hull, even for periodic image vertices.
+          const row = matrix[siteTypes[origin]][siteTypes[site]];
+          if (acceptContact(row, neighbors[vertex].r ** 2))
+            sticks.push(source, id);
         }
       }
       for (const [a, b, c, mask] of triangles)
@@ -259,6 +267,7 @@ export function withPolyhedra(g, m, selected, ratio = 1.18) {
         n: g.n + images.size,
         edges: g.edges,
         bonds: Uint32Array.from(sticks),
+        pairs,
       },
       shifts: Float32Array.from(shifts),
       faces: Float32Array.from(faces),

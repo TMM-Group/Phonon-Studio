@@ -30,7 +30,8 @@ export const models = {
     examples: all,
     url: "https://github.com/ACEsuit/mace-foundations",
     local: "The medium weights download on first use.",
-    credit: "MACE-MP-0b3 medium, I. Batatia et al., arXiv:2401.00096.",
+    credit:
+      "MACE-MP-0b3 medium, I. Batatia et al., J. Chem. Phys. 163, 184110 (2025). https://doi.org/10.1063/5.0297006",
   },
   nep89: {
     name: "NEP89",
@@ -38,7 +39,8 @@ export const models = {
     url: "https://github.com/brucefan1983/GPUMD/tree/v4.9/potentials/nep/nep89_20250409",
     local: "Supply the NEP89 model from GPUMD v4.9 for Calorine.",
     weights: "nep89_20250409.txt",
-    credit: "GPUMD NEP89 (20250409) evaluated with Calorine 4.1.",
+    credit:
+      "GPUMD v4.9 NEP89 (20250409), Calorine 4.1. T. Liang et al., Nat. Comput. Sci. 6, 789–801 (2026). https://doi.org/10.1038/s43588-026-01009-6",
   },
   dpa4c: {
     name: "DPA4C",

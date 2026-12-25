@@ -1,0 +1,269 @@
+.bondToggle[data-custom="true"] {
+  color: var(--mint);
+  border-color: color-mix(in srgb, var(--mint) 65%, var(--border));
+}
+.structure .polyToggle {
+  white-space: nowrap;
+}
+.bondSettings {
+  margin: 14px 0 5px;
+}
+dialog[aria-label="Bond pairs"] {
+  width: min(590px, 95vw);
+}
+@media (min-width: 1000px) {
+  dialog[aria-label="Bond pairs"] {
+    left: auto;
+    right: max(var(--pad), calc(50vw - 910px));
+    width: min(49vw, 590px);
+  }
+  dialog[aria-label="Bond pairs"]::backdrop {
+    background: linear-gradient(to right, transparent 47%, #02060c9c 62%);
+    backdrop-filter: none;
+  }
+}
+.pairSummary,
+.pairScale,
+.pairTools,
+.pairName,
+.pairName label,
+.pairPaging {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.pairSummary,
+.pairScale,
+.pairTools,
+.pairPaging {
+  color: var(--sub);
+  font-size: 13px;
+}
+.pairSummary {
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+.pairSummary strong,
+.pairScale b {
+  color: var(--mint);
+  font-weight: 600;
+}
+.pairSummary strong {
+  font-size: 16px;
+}
+.pairSummary span:last-child,
+.pairTools button:last-child {
+  margin-left: auto;
+}
+.pairScale {
+  white-space: nowrap;
+  background: var(--input);
+  border-radius: 7px;
+  gap: 16px;
+  padding: 11px 13px;
+}
+.pairScale input {
+  flex: 1;
+  min-width: 55px;
+}
+.pairScale b {
+  font-variant-numeric: tabular-nums;
+}
+.pairTools {
+  margin: 11px 0 6px;
+  gap: 16px;
+}
+.pairTools button,
+.pairName button {
+  font-weight: 550;
+  min-height: 32px;
+  gap: 6px;
+}
+.pairName button,
+.pairTools button:first-child {
+  color: var(--mint);
+}
+.pairName button:hover,
+.pairTools button:hover {
+  text-decoration: underline;
+}
+.pairTools button svg,
+.pairLine button svg {
+  height: 15px;
+  width: 15px;
+}
+.pairTable {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  max-height: max(180px, 42dvh);
+  overflow: auto;
+  border-block: 1px solid var(--border);
+}
+.pairLine {
+  display: grid;
+  grid-template-columns: minmax(116px, 1.65fr) 0.9fr repeat(
+      2,
+      minmax(65px, 1fr)
+    ) 0.7fr 28px;
+  align-items: center;
+  text-align: center;
+  column-gap: 9px;
+  padding: 8px 3px;
+}
+.pairHead {
+  position: sticky;
+  top: 0;
+  background: var(--raised);
+  z-index: 1;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--sub);
+}
+.pairHead span:first-child {
+  text-align: left;
+}
+.pairRow {
+  border-top: 1px solid var(--thin);
+}
+.pairName {
+  justify-content: space-between;
+  gap: 4px;
+}
+.pairName label {
+  font-size: 14px;
+  font-weight: 560;
+  white-space: nowrap;
+  cursor: pointer;
+  gap: 7px;
+}
+.pairName input {
+  margin: 0;
+  accent-color: var(--mint);
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+}
+.pairName button {
+  font-size: 12px;
+}
+.pairRow input[type="number"] {
+  padding: 0 3px;
+  min-width: 0;
+  width: 100%;
+  font-size: 13px;
+  appearance: textfield;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--mint);
+}
+.pairRow input::-webkit-inner-spin-button,
+.pairRow input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+.pairNear,
+.pairRow input::placeholder {
+  color: var(--sub);
+  opacity: 1;
+}
+.pairRow input[aria-invalid="true"] {
+  border-color: var(--error, #e76054);
+}
+.pairRow .icon {
+  width: 26px;
+  height: 30px;
+}
+.pairRow .icon:disabled {
+  opacity: 0.23;
+}
+.pairCount {
+  font-weight: 600;
+}
+.pairRow[data-enabled="false"] label,
+.pairRow[data-enabled="false"] .pairCount {
+  color: var(--muted);
+}
+.pairRow[data-enabled="false"] input[type="number"] {
+  opacity: 0.44;
+}
+.pairPaging {
+  justify-content: space-between;
+  margin-top: 10px;
+}
+.bondEditor .search {
+  width: 100%;
+  padding: 0 12px;
+  margin-bottom: 10px;
+}
+.bondEditor .pairHelp {
+  font-size: 13px;
+  margin: 12px 0 0;
+}
+.bondEditor [role="alert"] {
+  font-weight: 520;
+  color: var(--note);
+}
+@media (min-width: 821px) and (max-width: 1210px), (max-width: 550px) {
+  .structure .polyToggle span {
+    display: none;
+  }
+  .structure .paneltop {
+    gap: 4px;
+  }
+}
+@media (max-width: 385px) {
+  .structure .paneltop {
+    gap: 2px;
+  }
+  .structure .paneltop .icon {
+    width: 26px;
+  }
+  .structure .paneltop h2 {
+    font-size: 15px;
+  }
+  .structure .polyToggle {
+    padding: 4px;
+  }
+}
+@media (max-width: 540px) {
+  .pairLine {
+    grid-template-columns: minmax(87px, 1.5fr) repeat(
+        2,
+        minmax(48px, 1fr)
+      ) 36px 22px;
+    column-gap: 5px;
+    padding-inline: 1px;
+  }
+  .pairNear,
+  .pairHead span:nth-child(2) {
+    display: none;
+  }
+  .pairName {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+  .pairName button {
+    min-height: 22px;
+    margin-left: 23px;
+  }
+  .pairHead,
+  .pairRow input[type="number"] {
+    font-size: 12px;
+  }
+  .pairScale {
+    padding: 10px;
+    gap: 10px;
+  }
+  .pairRow .icon {
+    width: 22px;
+  }
+  .pairTable {
+    max-height: 40dvh;
+  }
+  .pairName:after {
+    content: attr(data-distance);
+    font-size: 11px;
+    color: var(--sub);
+  }
+}

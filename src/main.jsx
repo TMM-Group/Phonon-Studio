@@ -25,6 +25,7 @@ import {
   Activity,
   AudioWaveform,
   Gem,
+  Waypoints,
   Move3D,
   BookOpen,
   Box,
@@ -54,7 +55,9 @@ import {
 import "@fontsource-variable/inter/index.css";
 import "./style.css";
 import { Chart } from "./Chart.jsx";
-import Crystal from "./Crystal.jsx";
+import Crystal, { useCrystalGeometry } from "./Crystal.jsx";
+import BondPairs from "./BondPairs.jsx";
+import { bondLimit, defaultCutoff } from "./bonds.js";
 import { units } from "./data.js";
 import { countAtoms } from "./crystal.js";
 import { defaultCenter, polyLimit } from "./polyhedra.js";
@@ -87,9 +90,10 @@ function Icon({ label, children, ...rest }) {
     </button>
   );
 }
-function Range({ label, value, min, max, step, set }) {
+function Range({ id, label, value, min, max, step, set }) {
   return (
     <input
+      id={id}
       aria-label={label}
       type="range"
       value={value}
@@ -589,6 +593,9 @@ function Docs({ m, s, api }) {
       </p>
       <h3>Crystal figures</h3>
       <p>
+        In Bond pairs, uncheck unwanted element pairs or set inclusive distance
+        limits in Å. Use Only to isolate one pair. These settings affect the
+        drawing and exports, not the underlying structure or calculations.
         Toggle Polyhedra and choose a center and neighbor shell in Structure
         settings. Export → Crystal image gives a print-resolution PNG or an SVG
         with editable arrows over a raster crystal. Mode GIF renders a complete
@@ -669,7 +676,8 @@ const defaults = {
   bonds: true,
   cell: false,
   radius: 1,
-  cutoff: 1.15,
+  cutoff: defaultCutoff,
+  bondRules: {},
   reps: [3, 3, 2],
 };
 function App() {
@@ -858,6 +866,7 @@ function App() {
     }),
     [p, appearance.theme, playing, allowPoly],
   );
+  const geometry = useCrystalGeometry(m, viewing);
   const modeTitle = "Mode " + (b + 1) + " / " + m?.nb;
   const reps = p.reps.join(" × ");
   const disabled = !m?.types.length;
@@ -979,6 +988,17 @@ function App() {
                   <div className="paneltop">
                     <h2>Crystal structure</h2>
                     <button
+                      className="polyToggle bondToggle"
+                      aria-label="Bond pairs"
+                      aria-haspopup="dialog"
+                      data-custom={Object.keys(p.bondRules).length > 0}
+                      title="Choose element pairs and bond distances"
+                      onClick={() => open("Bond pairs")}
+                    >
+                      <Waypoints size={17} />
+                      <span>Bond pairs</span>
+                    </button>
+                    <button
                       className="polyToggle"
                       aria-label="Polyhedra"
                       title={
@@ -1013,7 +1033,13 @@ function App() {
                     open={open}
                     catalog={s.catalogGroup}
                   />
-                  <Crystal m={m} p={viewing} vector={currentVector} api={api} />
+                  <Crystal
+                    m={m}
+                    g={geometry}
+                    p={viewing}
+                    vector={currentVector}
+                    api={api}
+                  />
                   <div className="panelbottom player">
                     {m.vectors ? (
                       <>
@@ -1170,12 +1196,12 @@ function App() {
                   on={
                     p.bonds &&
                     p.style === "Ball and stick" &&
-                    countAtoms(m, p.reps) <= 24000
+                    countAtoms(m, p.reps) <= bondLimit
                   }
                   set={(v) => set("bonds", v)}
                   disabled={
                     p.style !== "Ball and stick" ||
-                    countAtoms(m, p.reps) > 24000
+                    countAtoms(m, p.reps) > bondLimit
                   }
                 />
                 <Toggle
@@ -1307,6 +1333,15 @@ function App() {
           {modal === "Structure details" && (
             <CellDetails m={m} s={s} result={symmetry} />
           )}
+          {modal === "Bond pairs" && geometry && (
+            <BondPairs
+              g={geometry}
+              p={p}
+              change={change}
+              close={() => open("")}
+              Range={Range}
+            />
+          )}
           {modal === "Structure settings" && (
             <>
               <div className="field">
@@ -1350,10 +1385,17 @@ function App() {
                 max={1.6}
                 step={0.05}
               />
+              <button
+                type="button"
+                className="btn outline full bondSettings"
+                onClick={() => open("Bond pairs")}
+              >
+                <Waypoints /> Bond pairs
+              </button>
               {!viewing.polyhedra && (
                 <>
                   <div className="field">
-                    Bond cutoff <b>{p.cutoff.toFixed(2)}× covalent radii</b>
+                    Auto cutoff <b>{p.cutoff.toFixed(2)}× covalent radii</b>
                   </div>
                   <Range
                     label="Bond cutoff"

@@ -1,10 +1,33 @@
 import React, { useRef, useEffect, useMemo } from "react";
 import { countAtoms, geometry, camera, fit, palette } from "./crystal.js";
+import { bondLimit } from "./bonds.js";
 import { withPolyhedra } from "./polyhedra.js";
 import { renderer } from "./render.js";
 import { useSize } from "./Chart.jsx";
 const view = [1.137, -0.054, 0.76];
-export default function Crystal({ m, vector: mode, p, api }) {
+// Both the editor and the renderer consume this same immutable geometry.
+// Switching branches, rotating or advancing the animation never rescans bonds.
+export function useCrystalGeometry(m, p) {
+  const cutoff =
+    m?.types.length &&
+    p.bonds &&
+    p.style === "Ball and stick" &&
+    countAtoms(m, p.reps) <= bondLimit
+      ? p.cutoff
+      : 0;
+  const base = useMemo(
+    () => (m?.types.length ? geometry(m, p.reps, cutoff, p.bondRules) : null),
+    [m, p.reps, cutoff, p.bondRules],
+  );
+  return useMemo(
+    () =>
+      base && p.polyhedra
+        ? withPolyhedra(base, m, p.polyCenter, p.polyShell, p.bondRules)
+        : base,
+    [base, m, p.polyhedra, p.polyCenter, p.polyShell, p.bondRules],
+  );
+}
+export default function Crystal({ m, g, vector: mode, p, api }) {
   const holder = useRef(),
     canvas = useRef(),
     axis = useRef(),
@@ -18,16 +41,6 @@ export default function Crystal({ m, vector: mode, p, api }) {
     zoom.current = 1;
     tick.current = 0;
   }, [m]);
-  const cutoff =
-    p.bonds && p.style === "Ball and stick" && countAtoms(m, p.reps) <= 24000
-      ? p.cutoff
-      : 0;
-  const base = useMemo(() => geometry(m, p.reps, cutoff), [m, p.reps, cutoff]);
-  const g = useMemo(
-    () =>
-      p.polyhedra ? withPolyhedra(base, m, p.polyCenter, p.polyShell) : base,
-    [base, m, p.polyhedra, p.polyCenter, p.polyShell],
-  );
   useEffect(() => {
     const engine = renderer(canvas.current);
     eng.current = engine;
@@ -204,11 +217,17 @@ export default function Crystal({ m, vector: mode, p, api }) {
       el.removeEventListener("wheel", wheel);
     };
   }, [w, h, g, mode, p, api]);
+  const warning = (g.poly?.fit ?? g).bondWarning;
   return (
     <div ref={holder} className="viewport">
       <canvas
         ref={canvas}
         className="scene"
+        data-bonds={
+          p.bonds && p.style === "Ball and stick"
+            ? (g.poly?.fit ?? g).bonds.length / 2
+            : 0
+        }
         aria-label="Drag to rotate, scroll to zoom, double-click to reset"
       />
       <canvas ref={axis} className="axis" width="160" height="160" />
@@ -220,17 +239,19 @@ export default function Crystal({ m, vector: mode, p, api }) {
           </span>
         ))}
       </div>
-      {(g.poly || !m.vectors || g.n > 24000) && (
+      {(warning || g.poly || !m.vectors || g.n > bondLimit) && (
         <small className="notice">
-          {g.poly
-            ? g.poly.warning ||
-              g.poly.center +
-                " · " +
-                g.poly.count +
-                (g.poly.count === 1 ? " polyhedron" : " polyhedra")
-            : !m.vectors
-              ? "Static structure · no eigenvectors"
-              : "Large cell · bonds hidden"}
+          {warning
+            ? warning
+            : g.poly
+              ? g.poly.warning ||
+                g.poly.center +
+                  " · " +
+                  g.poly.count +
+                  (g.poly.count === 1 ? " polyhedron" : " polyhedra")
+              : !m.vectors
+                ? "Static structure · no eigenvectors"
+                : "Large cell · bonds hidden"}
         </small>
       )}
     </div>
