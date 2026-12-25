@@ -17,6 +17,8 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    outputs:
+      archive: ${{ steps.snapshot.outputs.commit }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -50,3 +52,58 @@ jobs:
           path: dist
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  release:
+    name: Archive the published version
+    needs: publish
+    if: github.repository == 'TMM-Group/Phonon-Studio' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create a dated release without replacing earlier tags
+        uses: actions/github-script@v7
+        env:
+          ARCHIVE_SHA: ${{ needs.publish.outputs.archive }}
+        with:
+          script: |
+            const repo = context.repo
+            const source = context.sha
+            const archive = process.env.ARCHIVE_SHA || 'bundled'
+            const base = 'https://github.com/' + repo.owner + '/' + repo.repo
+            const marker = '<!-- phonon-studio ' + source + ' ' + archive + ' -->'
+            const releases = await github.paginate(github.rest.repos.listReleases, { ...repo, per_page: 100 })
+            const prior = releases.find(r => !r.draft && r.body?.includes(marker))
+            if (prior) {
+              core.info('Already published at ' + prior.html_url)
+              return
+            }
+
+            const date = new Intl.DateTimeFormat('sv-SE', {
+              timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit'
+            }).format(new Date()).replaceAll('-', '')
+            if (!/^[0-9]{8}$/.test(date)) throw Error('Invalid local release date')
+            const tags = await github.paginate(github.rest.repos.listTags, { ...repo, per_page: 100 })
+            const taken = new Set([...tags.map(t => t.name), ...releases.map(r => r.tag_name)])
+            let tag = date
+            for (let i = 1; taken.has(tag); i++) tag = date + '.' + i
+            const previous = releases.find(r => !r.draft && /^[0-9]{8}(?:[.][0-9]+)?$/.test(r.tag_name))
+            const notes = [
+              previous
+                ? '[Changes since ' + previous.tag_name + '](' + base + '/compare/' + previous.tag_name + '...' + source + ')'
+                : 'First dated release with element-pair bond controls, periodic polyhedra, crystal figures, Γ selection rules, frozen-phonon scans and expanded acknowledgments.',
+              '[Published source](' + base + '/tree/' + source + ') · [Data credits](' + base + '/blob/' + source + '/README.md#acknowledgments)',
+              archive === 'bundled'
+                ? 'This deployment used only the bundled data at build time.'
+                : '[Phonix data snapshot](' + base + '/tree/' + archive + ') · ' + archive,
+              'The source archives below contain the application and bundled examples. The larger data snapshot is versioned separately. External databases and optional model weights remain with their providers.',
+              marker
+            ].join('\n\n')
+
+            // Reserve only a new tag at the exact deployed commit. Never move an existing tag.
+            await github.rest.git.createRef({ ...repo, ref: 'refs/tags/' + tag, sha: source })
+            const { data } = await github.rest.repos.createRelease({
+              ...repo, tag_name: tag, target_commitish: source,
+              name: 'Phonon Studio ' + tag, body: notes, make_latest: 'true'
+            })
+            core.info('Published ' + data.html_url)

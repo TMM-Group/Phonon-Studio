@@ -1,6 +1,6 @@
 # Phonon Studio
 
-[Open the visualizer](https://tmm-group.github.io/Phonon-Studio/) · [Import a calculation](#input-formats) · [Predict phonons](#predict-from-a-structure) · [Acknowledgments](#acknowledgments) · [Data, licenses and citations](DATA.md)
+[Open the visualizer](https://tmm-group.github.io/Phonon-Studio/) · [Releases](https://github.com/TMM-Group/Phonon-Studio/releases) · [Import a calculation](#input-formats) · [Predict phonons](#predict-from-a-structure) · [Acknowledgments](#acknowledgments) · [Data, licenses and citations](DATA.md)
 
 Inspired by Henrique Miranda’s [Phononwebsite](https://github.com/henriquemiranda/phononwebsite), TMM Group developed Phonon Studio to connect phonon dispersion curves with atomic motion. Select a branch and a q point to see how atoms vibrate when eigenvectors are available. You can also search public calculations, explore large supercells and prepare figures for publication.
 
@@ -196,6 +196,12 @@ Vite expands source ZIPs into single-record files. The manual **Build verified P
 Confirm the coverage tests before publishing. Archive-only calculations must remain labeled separately from the revised Phonix release.
 
 For optional browser checks, run `npx playwright install chromium` followed by `npm run build` and `npm run e2e`. The tests exercise a 54,000-atom repeat, filtering, Si, the cubic perovskite model and three export formats.
+
+## Version history and backups
+
+After a successful deployment from `main`, the [publishing workflow](.github/workflows/pages.yml) creates a [GitHub Release](https://github.com/TMM-Group/Phonon-Studio/releases) for each new combination of source code and Phonix data. Tags use the Beijing calendar date, for example `20261226`, then `20261226.1`, `20261226.2` and so on for later changes on the same day. Redeploying an identical pair skips release creation. Existing tags are never moved by the workflow.
+
+To recover a version, download its source archive or check out the tag and run `npm ci` followed by `npm run build`. The release notes link the exact data revision used by Pages. To reproduce that mirror, check out the linked revision of `phonix-data` in a separate `archive-data` directory, then run `python3 scripts/mirror_phonix.py archive-data dist`. Remote services, optional model weights and locally uploaded files are outside the backup.
 
 ## Acknowledgments
 
