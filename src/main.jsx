@@ -23,6 +23,9 @@ import React, {
 import { createRoot } from "react-dom/client";
 import {
   Activity,
+  AudioWaveform,
+  Gem,
+  Move3D,
   BookOpen,
   Box,
   ChevronDown,
@@ -54,6 +57,7 @@ import { Chart } from "./Chart.jsx";
 import Crystal from "./Crystal.jsx";
 import { units } from "./data.js";
 import { countAtoms } from "./crystal.js";
+import { defaultCenter, polyLimit } from "./polyhedra.js";
 import {
   sources,
   record,
@@ -68,6 +72,8 @@ import {
 import { Appearance, useAppearance } from "./Appearance.jsx";
 import Export from "./Export.jsx";
 
+const Spectroscopy = React.lazy(() => import("./Activity.jsx"));
+const Frozen = React.lazy(() => import("./Frozen.jsx"));
 function Icon({ label, children, ...rest }) {
   return (
     <button
@@ -564,6 +570,30 @@ function Docs({ m, s, api }) {
           )}
         </>
       )}
+      <h3>IR &amp; Raman</h3>
+      <p>
+        Analyze the current crystal, enter occupied Wyckoff sites or load a CIF
+        or POSCAR. The Al₂O₃ example shows how to read the site contributions
+        and allowed tensor components. Only a Γ point with eigenvectors can
+        identify the symmetry of an individual branch. Selection rules alone
+        give no peak intensities.
+      </p>
+      <h3>Frozen phonon</h3>
+      <p>
+        For a first scan, choose ML prediction → CHGNet → BaTiO3 at 0% strain,
+        then Frozen phonon → Lowest imaginary. Set the signed displacement range
+        in Å and download the POSCAR and CIF series. Import fixed-cell total
+        energies in eV per supercell or run NEP89 on this device. A degenerate
+        mode can have several distinct displacement directions. Check candidate
+        minima with DFT.
+      </p>
+      <h3>Crystal figures</h3>
+      <p>
+        Toggle Polyhedra and choose a center and neighbor shell in Structure
+        settings. Export → Crystal image gives a print-resolution PNG or an SVG
+        with editable arrows over a raster crystal. Mode GIF renders a complete
+        cycle. Auto phase selects the largest combined projected displacement.
+      </p>
       <h3>Sources and reuse</h3>
       <p>
         <a href={px} target="_blank" rel="noreferrer">
@@ -632,6 +662,10 @@ const defaults = {
   speed: 1,
   style: "Ball and stick",
   vectors: false,
+  polyhedra: false,
+  polyCenter: "",
+  polyShell: 1.18,
+  polyOpacity: 0.34,
   bonds: true,
   cell: false,
   radius: 1,
@@ -721,7 +755,7 @@ function App() {
         return setBusy(message + " · " + Math.round(100 * data.progress) + "%");
       if (data.meta) ready(data.meta);
       else if (data.key === req.current && w === active.current)
-        setVector({ vector: data.vector, q: data.q });
+        setVector({ vector: data.vector, q: data.q, i: data.i, b: data.b });
     };
     // Fetch immediately while the browser starts the parser worker.
     // Blob cloning preserves a file-backed representation for large inputs.
@@ -756,6 +790,16 @@ function App() {
     return () => clearTimeout(timeout);
   }, [!!m]);
   const { i, b } = selection;
+  const currentVector = vector?.i === i && vector?.b === b ? vector : null;
+  const analysisProps = {
+    m,
+    s,
+    selection,
+    vector: currentVector,
+    select,
+    unit,
+  };
+  const allowPoly = m?.types.length > 0 && countAtoms(m, p.reps) <= polyLimit;
   useEffect(() => {
     if (m?.vectors) active.current.postMessage({ i, b, key: ++req.current });
   }, [m, i, b]);
@@ -806,8 +850,13 @@ function App() {
     !busy &&
     (!modal || modal === "Export");
   const viewing = useMemo(
-    () => ({ ...p, theme: appearance.theme, play: playing }),
-    [p, appearance.theme, playing],
+    () => ({
+      ...p,
+      polyhedra: p.polyhedra && allowPoly,
+      theme: appearance.theme,
+      play: playing,
+    }),
+    [p, appearance.theme, playing, allowPoly],
   );
   const modeTitle = "Mode " + (b + 1) + " / " + m?.nb;
   const reps = p.reps.join(" × ");
@@ -855,6 +904,16 @@ function App() {
                 ML estimate
               </button>
             )}
+          </div>
+          <div className="analysisActions">
+            <button disabled={!m} onClick={() => open("IR & Raman")}>
+              <AudioWaveform />
+              IR &amp; Raman
+            </button>
+            <button disabled={!m} onClick={() => open("Frozen phonon")}>
+              <Move3D />
+              Frozen phonon
+            </button>
           </div>
           <div className="actions">
             <button className="btn outline" onClick={() => open("Import data")}>
@@ -919,6 +978,21 @@ function App() {
                 <section className="panel structure">
                   <div className="paneltop">
                     <h2>Crystal structure</h2>
+                    <button
+                      className="polyToggle"
+                      aria-label="Polyhedra"
+                      title={
+                        allowPoly
+                          ? "Toggle coordination polyhedra · Configure in Structure settings"
+                          : "Reduce the supercell to 4,000 sites or fewer"
+                      }
+                      aria-pressed={p.polyhedra && allowPoly}
+                      disabled={!allowPoly}
+                      onClick={() => set("polyhedra", !p.polyhedra)}
+                    >
+                      <Gem size={17} />
+                      <span>Polyhedra</span>
+                    </button>
                     <Icon
                       label="Reset camera"
                       onClick={() => api.current.reset()}
@@ -939,7 +1013,7 @@ function App() {
                     open={open}
                     catalog={s.catalogGroup}
                   />
-                  <Crystal m={m} p={viewing} vector={vector} api={api} />
+                  <Crystal m={m} p={viewing} vector={currentVector} api={api} />
                   <div className="panelbottom player">
                     {m.vectors ? (
                       <>
@@ -1160,11 +1234,41 @@ function App() {
         <Modal
           title={modal}
           close={() => open("")}
-          wide={
-            modal === "Data library" || modal === "Phonon density of states"
-          }
+          wide={[
+            "Data library",
+            "Phonon density of states",
+            "IR & Raman",
+            "Frozen phonon",
+          ].includes(modal)}
         >
           {modal === "Data library" && <Library load={load} open={open} />}
+          {m && (modal === "IR & Raman" || modal === "Frozen phonon") && (
+            <React.Suspense fallback={<p role="status">Loading analysis…</p>}>
+              {modal === "IR & Raman" ? (
+                <Spectroscopy {...analysisProps} />
+              ) : (
+                <>
+                  <Frozen {...analysisProps} />
+                  {!m.vectors && (
+                    <div className="analysisFallback">
+                      <button
+                        className="inline"
+                        onClick={() => open("Import data")}
+                      >
+                        Import a file with eigenvectors
+                      </button>
+                      <button
+                        className="inline"
+                        onClick={() => open("ML prediction")}
+                      >
+                        Explore a crystal example
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
+            </React.Suspense>
+          )}
           {modal === "Phonon density of states" && s?.hasDos && (
             <DensityOfStates
               id={s.id}
@@ -1184,7 +1288,21 @@ function App() {
           )}
           {modal === "Documentation" && <Docs m={m} s={s} api={api} />}
           {modal === "Export" && (
-            <Export {...{ api, m, s, unit, selection, Select, p, set }} />
+            <Export
+              {...{
+                api,
+                m,
+                s,
+                unit,
+                selection,
+                Select,
+                Toggle,
+                Range,
+                p,
+                set,
+                vector: currentVector,
+              }}
+            />
           )}
           {modal === "Structure details" && (
             <CellDetails m={m} s={s} result={symmetry} />
@@ -1232,17 +1350,76 @@ function App() {
                 max={1.6}
                 step={0.05}
               />
-              <div className="field">
-                Bond cutoff <b>{p.cutoff.toFixed(2)}× covalent radii</b>
+              {!viewing.polyhedra && (
+                <>
+                  <div className="field">
+                    Bond cutoff <b>{p.cutoff.toFixed(2)}× covalent radii</b>
+                  </div>
+                  <Range
+                    label="Bond cutoff"
+                    value={p.cutoff}
+                    set={(v) => set("cutoff", v)}
+                    min={0.75}
+                    max={1.5}
+                    step={0.01}
+                  />
+                </>
+              )}
+              <div className="polySettings">
+                <div className="field">
+                  <Toggle
+                    label="Polyhedra"
+                    on={p.polyhedra && allowPoly}
+                    set={(v) => set("polyhedra", v)}
+                    disabled={!allowPoly}
+                  />
+                  <Select
+                    label="Central element"
+                    value={p.polyCenter || defaultCenter(m)}
+                    disabled={!allowPoly}
+                    options={[...new Set(m.types)]}
+                    set={(v) =>
+                      change((prev) => ({
+                        ...prev,
+                        polyCenter: v,
+                        polyhedra: true,
+                      }))
+                    }
+                  />
+                </div>
+                {allowPoly && p.polyhedra ? (
+                  <>
+                    <div className="field">
+                      Neighbor shell
+                      <b>{p.polyShell.toFixed(2)}× nearest distance</b>
+                    </div>
+                    <Range
+                      label="Neighbor shell"
+                      value={p.polyShell}
+                      set={(v) => set("polyShell", v)}
+                      min={1}
+                      max={1.5}
+                      step={0.01}
+                    />
+                    <div className="field">
+                      Face opacity<b>{Math.round(p.polyOpacity * 100)}%</b>
+                    </div>
+                    <Range
+                      label="Face opacity"
+                      value={p.polyOpacity}
+                      set={(v) => set("polyOpacity", v)}
+                      min={0.08}
+                      max={0.8}
+                      step={0.01}
+                    />
+                  </>
+                ) : null}
+                <p>
+                  {allowPoly
+                    ? "Choose a central element. Periodic images complete the shell. Bonds connect the center to its neighbors."
+                    : "Reduce the displayed structure to 4,000 atoms or fewer to enable polyhedra."}
+                </p>
               </div>
-              <Range
-                label="Bond cutoff"
-                value={p.cutoff}
-                set={(v) => set("cutoff", v)}
-                min={0.75}
-                max={1.5}
-                step={0.01}
-              />
               <div className="field">
                 View along{" "}
                 {["x", "y", "z"].map((x, j) => (

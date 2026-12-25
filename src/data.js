@@ -198,7 +198,12 @@ function fromBuffer(m, buf) {
     },
   };
 }
-export async function parseJson(j, strain, progress = () => {}) {
+export async function parseJson(
+  j,
+  strain,
+  progress = () => {},
+  phasedMasses = null,
+) {
   if (j.archiveBands) {
     const { x, frequencies, labels } = j.archiveBands;
     const nb = frequencies[0].length;
@@ -340,10 +345,18 @@ export async function parseJson(j, strain, progress = () => {}) {
         j.vectors.every((r) => r.length === m.nb),
       "Invalid mode array shape.",
     );
+    // Some explicit vectors already carry exp(i q·r) but are mass weighted.
+    // Only apply this conversion for sources with a known convention.
+    if (phasedMasses)
+      check(
+        phasedMasses.length === m.types.length &&
+          phasedMasses.every((x) => Number.isFinite(x) && x > 0),
+      );
+    m.explicitVectors = !phasedMasses;
     buf = new Float32Array(stride * m.freq.length);
     j.vectors.forEach((r, i) =>
       r.forEach((v, b) =>
-        buf.set(packed(v, m, m.q[i]), (i * m.nb + b) * stride),
+        buf.set(packed(v, m, [0, 0, 0], phasedMasses), (i * m.nb + b) * stride),
       ),
     );
   }

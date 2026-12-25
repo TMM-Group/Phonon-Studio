@@ -1,5 +1,6 @@
 import { dot } from "./data.js";
 import { modes } from "./crystal.js";
+import { imageModes } from "./polyhedra.js";
 // Analytic sphere impostors and cylindrical strips. Only uniforms change on a frame.
 const vs = `#version 300 es
 precision highp float;
@@ -9,7 +10,7 @@ uniform vec2 shift, screen, phase;
 uniform float size, arrow;
 uniform highp int kind;
 uniform highp sampler2D atoms;
-uniform int atomCount, siteCount, atomBase;
+uniform int atomCount, siteCount, atomBase, imageStart, imageBase, faceBase;
 uniform ivec2 repeats;
 uniform vec3 wave;
 layout(location=1) in vec3 cell;
@@ -30,6 +31,11 @@ vec3 motion(int idx){
  int cellIndex=idx/siteCount;
  vec3 translation=vec3(cellIndex/(repeats.x*repeats.y),
    (cellIndex/repeats.y)%repeats.x,cellIndex%repeats.y);
+ if(idx>=imageStart){
+  vec4 imageData=texel(imageBase+idx-imageStart);
+  translation=imageData.xyz;
+  site=int(imageData.w);
+ }
  float angle=dot(wave,translation);
  float c=cos(angle),s=sin(angle);
  vec2 weights=mat2(c,-s,s,c)*phase;
@@ -49,6 +55,11 @@ void main(){
   color=attr(i,1).xyz;
  }else if(kind==3){
   p=camera*cell;
+ }else if(kind==4){
+  vec4 face=texel(faceBase+i);
+  p=pos(int(face[gl_VertexID]));
+  uv=vec2(gl_VertexID==0 ? 1. : 0.,gl_VertexID==1 ? 1. : 0.);
+  color=p; radius=face.w;
  }else{
   vec3 a,b;
   if(kind==1){vec2 ends=texel(atomBase+2*atomCount+i).xy; a=pos(int(ends.x));b=pos(int(ends.y));radius=.105;}
@@ -65,9 +76,25 @@ in vec2 uv;
 in vec3 color;
 in float radius;
 uniform highp int kind;
+uniform float opacity, edgeWidth;
+uniform vec3 tint;
 out vec4 frag;
 void main(){
  gl_FragDepth=gl_FragCoord.z;
+ if(kind==4){
+  vec3 bary=vec3(uv,1.-uv.x-uv.y);
+  vec3 widths=max(vec3(.0000001),fwidth(bary));
+  vec3 edge=1.-smoothstep(widths*max(0.,edgeWidth-.6),widths*(edgeWidth+.6),bary);
+  int mask=int(radius+.5);
+  float stroke=max((mask&1)!=0?edge.x:0.,max((mask&2)!=0?edge.y:0.,(mask&4)!=0?edge.z:0.));
+  vec3 n=normalize(cross(dFdx(color),dFdy(color)));
+  float lit=dot(n,normalize(vec3(-.46,.76,.55)));
+  vec3 shade=tint*(.77+.31*lit)+vec3(.04+.08*max(0.,lit));
+  vec3 rgb=mix(shade,tint*.86+vec3(.14),stroke);
+  float a=min(.92,opacity*(1.+1.25*stroke));
+  frag=vec4(rgb,gl_FrontFacing?a:a*.48);
+  return;
+ }
  if(kind==3){frag=vec4(.65,.73,.84,1);return;}
  if(kind==2){
   if(abs(uv.y)>(uv.x>.35?(1.-uv.x)/.65:.27))discard;
@@ -127,6 +154,12 @@ export function renderer(canvas) {
       "kind",
       "atomCount",
       "siteCount",
+      "imageStart",
+      "imageBase",
+      "faceBase",
+      "tint",
+      "opacity",
+      "edgeWidth",
       "atomBase",
       "repeats",
       "wave",
@@ -147,10 +180,13 @@ export function renderer(canvas) {
     },
     draw(g, mode, r, [scale, dx, dy], p, t) {
       // Texture layout: two texels per input site (dynamic), two per
-      // displayed atom (static), then one per bond (static).
+      // displayed atom (static), one per bond, then optional periodic
+      // image translations and triangle indices. No frame-by-frame uploads.
+      const visible = g.poly?.fit ?? g;
       const rebuild = g !== last;
       if (rebuild) {
-        gl.uniform1i(U.atomCount, g.n);
+        gl.uniform1i(U.atomCount, visible.n);
+        gl.uniform1i(U.imageStart, g.n);
         gl.uniform1i(U.siteCount, g.sites);
         gl.uniform2i(U.repeats, g.reps[1], g.reps[2]);
         gl.bindBuffer(gl.ARRAY_BUFFER, edges);
@@ -181,17 +217,27 @@ export function renderer(canvas) {
         if (rebuild) {
           const base = scratch.length / 4;
           gl.uniform1i(U.atomBase, base);
-          const count = base + g.n * 2 + g.bonds.length / 2;
+          const imageBase = base + visible.n * 2 + visible.bonds.length / 2;
+          const faceBase = imageBase + (visible.n - g.n);
+          const count = faceBase + (g.poly?.faces?.length ?? 0) / 4;
           const buffer = new Float32Array(Math.ceil(count / 1024) * 4096);
           buffer.set(scratch);
-          for (let i = 0; i < g.n; i++) {
+          for (let i = 0; i < visible.n; i++) {
             const k = (base + 2 * i) * 4;
-            for (let j = 0; j < 7; j++) buffer[k + j] = g.atoms[7 * i + j];
+            for (let j = 0; j < 7; j++)
+              buffer[k + j] = visible.atoms[7 * i + j];
           }
-          for (let i = 0; i < g.bonds.length; i += 2) {
-            const k = (base + 2 * g.n + i / 2) * 4;
-            buffer[k] = g.bonds[i];
-            buffer[k + 1] = g.bonds[i + 1];
+          for (let i = 0; i < visible.bonds.length; i += 2) {
+            const k = (base + 2 * visible.n + i / 2) * 4;
+            buffer[k] = visible.bonds[i];
+            buffer[k + 1] = visible.bonds[i + 1];
+          }
+          if (g.poly?.count) {
+            gl.uniform1i(U.imageBase, imageBase);
+            gl.uniform1i(U.faceBase, faceBase);
+            gl.uniform3fv(U.tint, g.poly.tint);
+            buffer.set(g.poly.shifts, imageBase * 4);
+            buffer.set(g.poly.faces, faceBase * 4);
           }
           gl.texImage2D(
             gl.TEXTURE_2D,
@@ -246,11 +292,34 @@ export function renderer(canvas) {
         gl.drawArrays(gl.LINES, 0, 24);
         gl.disableVertexAttribArray(1);
       }
-      if (p.bonds && g.bonds.length && p.style === "Ball and stick") {
-        draw(1, g.bonds.length / 2);
+      if (p.bonds && visible.bonds.length && p.style === "Ball and stick") {
+        draw(1, visible.bonds.length / 2);
       }
-      draw(0, g.n);
+      draw(0, visible.n);
       if (p.vectors && amplitude) draw(2, g.n);
+      if (g.poly?.count) {
+        // Opaque objects retain depth. Draw translucent back faces first,
+        // then front faces. The lattice and arrows stay depth-tested.
+        gl.uniform1i(U.kind, 4);
+        gl.uniform1f(U.opacity, p.polyOpacity ?? 0.34);
+        gl.uniform1f(U.edgeWidth, Math.max(0.7, scale * 0.016));
+        gl.depthMask(false);
+        gl.enable(gl.BLEND);
+        gl.blendFuncSeparate(
+          gl.SRC_ALPHA,
+          gl.ONE_MINUS_SRC_ALPHA,
+          gl.ONE,
+          gl.ONE_MINUS_SRC_ALPHA,
+        );
+        gl.enable(gl.CULL_FACE);
+        for (const side of [gl.FRONT, gl.BACK]) {
+          gl.cullFace(side);
+          gl.drawArraysInstanced(gl.TRIANGLES, 0, 3, g.poly.faces.length / 4);
+        }
+        gl.disable(gl.CULL_FACE);
+        gl.disable(gl.BLEND);
+        gl.depthMask(true);
+      }
     },
   };
 }
@@ -263,10 +332,11 @@ function cpu(canvas) {
     dispose() {},
     draw(g, mode, r, [scale, dx, dy], p, t) {
       if (g !== last || previousMode !== mode) {
-        u = modes(g, mode?.vector, mode?.q);
+        u = imageModes(g, modes(g, mode?.vector, mode?.q), mode);
         last = g;
         previousMode = mode;
       }
+      const visible = g.poly?.fit ?? g;
       const ca = Math.cos(t),
         sa = Math.sin(t);
       const w = canvas.width,
@@ -281,8 +351,8 @@ function cpu(canvas) {
         [0, 1, 2].map(
           (k) => p.amplitude * (ca * u[i * 6 + k] + sa * u[i * 6 + k + 3]),
         );
-      const coords = Array.from({ length: g.n }, (_, i) =>
-        project(move(i).map((v, k) => g.atoms[i * 7 + k] + v)),
+      const coords = Array.from({ length: visible.n }, (_, i) =>
+        project(move(i).map((v, k) => visible.atoms[i * 7 + k] + v)),
       );
       const line = (a, b, c, l) => {
         ctx.beginPath();
@@ -301,19 +371,63 @@ function cpu(canvas) {
             1.3,
           );
       if (p.bonds && p.style === "Ball and stick")
-        for (let i = 0; i < g.bonds.length; i += 2)
+        for (let i = 0; i < visible.bonds.length; i += 2)
           line(
-            coords[g.bonds[i]],
-            coords[g.bonds[i + 1]],
+            coords[visible.bonds[i]],
+            coords[visible.bonds[i + 1]],
             "#96a2b8",
             scale * 0.19,
           );
+      if (g.poly?.count) {
+        const { faces, tint } = g.poly;
+        const ordered = Array.from(
+          { length: faces.length / 4 },
+          (_, i) => i * 4,
+        );
+        const depth = (i) =>
+          coords[faces[i]][2] +
+          coords[faces[i + 1]][2] +
+          coords[faces[i + 2]][2];
+        ordered.sort((i, j) => depth(i) - depth(j));
+        const opacity = p.polyOpacity ?? 0.34;
+        const paint = (factor, alpha) =>
+          "rgba(" +
+          Array.from(tint, (v) => Math.min(255, Math.round(v * factor))).join(
+            ",",
+          ) +
+          "," +
+          alpha +
+          ")";
+        const stroke = paint(255, Math.min(0.92, opacity * 1.8));
+        const frontFill = paint(250, opacity);
+        const backFill = paint(165, opacity * 0.48);
+        const width = Math.max(1, scale * 0.022);
+        for (const i of ordered) {
+          const a = coords[faces[i]],
+            b = coords[faces[i + 1]],
+            c = coords[faces[i + 2]];
+          const mask = faces[i + 3];
+          const normal =
+            (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+          const front = normal < 0;
+          ctx.beginPath();
+          ctx.moveTo(a[0], a[1]);
+          ctx.lineTo(b[0], b[1]);
+          ctx.lineTo(c[0], c[1]);
+          ctx.closePath();
+          ctx.fillStyle = front ? frontFill : backFill;
+          ctx.fill();
+          if (mask & 1) line(b, c, stroke, width);
+          if (mask & 2) line(c, a, stroke, width);
+          if (mask & 4) line(a, b, stroke, width);
+        }
+      }
       for (let i of coords
         .map((_, i) => i)
         .sort((a, b) => coords[a][2] - coords[b][2])) {
         const [x, y] = coords[i],
-          s = g.atoms[7 * i + 3] * p.size * scale,
-          rgb = g.atoms.subarray(7 * i + 4, 7 * i + 7);
+          s = visible.atoms[7 * i + 3] * p.size * scale,
+          rgb = visible.atoms.subarray(7 * i + 4, 7 * i + 7);
         const color = (f) =>
           "rgb(" + Array.from(rgb, (v) => Math.round(v * f)).join(",") + ")";
         let paint = color(240);
@@ -335,7 +449,7 @@ function cpu(canvas) {
         ctx.arc(x, y, s, 0, Math.PI * 2);
         ctx.fillStyle = paint;
         ctx.fill();
-        if (p.vectors) {
+        if (p.vectors && i < g.n) {
           const a = move(i),
             b = [x + dot(a, r[0]) * scale * 6, y - dot(a, r[1]) * scale * 6];
           line([x, y], b, "#ffcf54", 2);

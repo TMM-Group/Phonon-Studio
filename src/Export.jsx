@@ -1,4 +1,5 @@
 import React, { useState, useRef } from "react";
+import CrystalExport from "./CrystalExport.jsx";
 import { Plot, themes } from "./Chart.jsx";
 import { credit } from "./catalog.js";
 import { frequencyCSV } from "./data.js";
@@ -44,7 +45,19 @@ async function png(canvas, cite, dpi) {
   }
   return new Blob(out, { type: "image/png" });
 }
-export default function Export({ m, s, api, unit, Select, p, set, selection }) {
+export default function Export({
+  m,
+  s,
+  api,
+  unit,
+  Select,
+  Toggle,
+  Range,
+  p,
+  set,
+  selection,
+  vector,
+}) {
   const ref = useRef();
   const [kind, choose] = useState("Dispersion"),
     [fmt, format] = useState("SVG"),
@@ -59,7 +72,8 @@ export default function Export({ m, s, api, unit, Select, p, set, selection }) {
     pixels = Math.round((dpi * mm) / 25.4),
     w = mm === 90 ? 720 : 1000,
     h = mm === 90 ? 505 : 595;
-  const plot = kind === "Dispersion",
+  const crystal = kind === "Mode GIF" || kind === "Crystal image",
+    plot = kind === "Dispersion",
     cite = credit(s, m),
     base =
       (s.formula || "phonons").replace(/[^\w-]/g, "") +
@@ -95,25 +109,6 @@ export default function Export({ m, s, api, unit, Select, p, set, selection }) {
         stream.getTracks().forEach((t) => t.stop());
         set("play", p.play);
         save(await result, base + ".webm");
-      } else if (!plot) {
-        const c = api.current.image(
-          pixels,
-          theme === "Transparent" ? null : themes[theme][0],
-        );
-        save(
-          await png(
-            c,
-            cite +
-              (m.vectors
-                ? " q=" +
-                  m.q[selection.i].join(",") +
-                  " mode " +
-                  (selection.b + 1)
-                : " Static crystal structure."),
-            dpi,
-          ),
-          base + ".png",
-        );
       } else {
         const el = ref.current.querySelector("svg").cloneNode(true);
         const desc = document.createElementNS(el.namespaceURI, "desc");
@@ -181,6 +176,7 @@ export default function Export({ m, s, api, unit, Select, p, set, selection }) {
   }
   const options = ["Dispersion", "Data table", "Citation"];
   if (m.types.length) options.splice(1, 0, "Crystal image");
+  if (m.vectors) options.splice(2, 0, "Mode GIF");
   if (m.vectors && window.MediaRecorder?.isTypeSupported("video/webm"))
     options.push("Mode video");
   return (
@@ -190,13 +186,37 @@ export default function Export({ m, s, api, unit, Select, p, set, selection }) {
         <Select
           label="Content"
           value={kind}
+          disabled={busy}
           options={options}
           set={(v) => {
+            fail("");
             choose(v);
             style("Journal");
           }}
         />
       </div>
+      {crystal && (
+        <CrystalExport
+          key={kind}
+          animated={kind === "Mode GIF"}
+          {...{
+            api,
+            vector,
+            m,
+            selection,
+            Select,
+            Toggle,
+            Range,
+            save,
+            png,
+            cite,
+            base,
+            busy,
+            work,
+            fail,
+          }}
+        />
+      )}
       {plot && (
         <div className="preview" ref={ref}>
           <Plot
@@ -222,18 +242,14 @@ export default function Export({ m, s, api, unit, Select, p, set, selection }) {
           />
         </div>
       )}
-      {(plot || kind === "Crystal image") && (
+      {plot && (
         <>
           <div className="field">
             Style
             <Select
               label="Figure style"
               value={theme}
-              options={
-                plot
-                  ? Object.keys(themes)
-                  : ["Journal", "Studio", "Transparent"]
-              }
+              options={Object.keys(themes)}
               set={style}
             />
           </div>
@@ -243,10 +259,13 @@ export default function Export({ m, s, api, unit, Select, p, set, selection }) {
               label="Print width"
               value={width}
               options={["90 mm", "180 mm"]}
-              set={size}
+              set={(v) => {
+                size(v);
+                if (v === "180 mm" && dpi === 1200) res("600 dpi");
+              }}
             />
           </div>
-          {(!plot || fmt === "PNG") && (
+          {fmt === "PNG" && (
             <div className="field">
               Resolution · {pixels} px
               <Select
@@ -295,20 +314,21 @@ export default function Export({ m, s, api, unit, Select, p, set, selection }) {
           {copied ? <Check /> : <Copy />}
           {copied ? "Copied" : "Copy citation"}
         </button>
-        <button className="btn primary" disabled={busy} onClick={exportFile}>
-          <Download />
-          {busy
-            ? "Preparing…"
-            : "Download " +
-              (plot
-                ? fmt
-                : {
-                    "Data table": "CSV",
-                    "Mode video": "WebM",
-                    Citation: "TXT",
-                    "Crystal image": "PNG",
-                  }[kind])}
-        </button>
+        {!crystal && (
+          <button className="btn primary" disabled={busy} onClick={exportFile}>
+            <Download />
+            {busy
+              ? "Preparing…"
+              : "Download " +
+                (plot
+                  ? fmt
+                  : {
+                      "Data table": "CSV",
+                      "Mode video": "WebM",
+                      Citation: "TXT",
+                    }[kind])}
+          </button>
+        )}
       </div>
     </>
   );

@@ -12,6 +12,9 @@ Inspired by Henrique Miranda’s [Phononwebsite](https://github.com/henriquemira
 | Explore large supercells | WebGL draws repeated atoms and bonds on the GPU. Studio loads one archived dispersion at a time and caches recent selections so you can switch back quickly. |
 | Check the crystal structure | Inspect the space group and lattice parameters beside the crystal. Compare the input and conventional cells, and check the detected symmetry against the database assignment. |
 | Study the effect of strain | Explore 16 crystals at seven strains using force constants computed with CHGNet, MACE-MP-0b3 or NEP89. A [local workflow](#predict-from-a-structure) handles your own structures. |
+| Assign Γ modes | Obtain IR, Raman and hyper-Raman selection rules, then identify individual branches with Γ eigenvectors. |
+| Follow an instability | Export a [frozen-mode scan](#scan-a-frozen-phonon) to POSCAR and CIF. Evaluate energies in the browser with NEP89 or load DFT results. |
+| Show coordination | Draw periodic polyhedra and export [editable arrow overlays and looping GIFs](#crystal-figures-and-movies). |
 | Prepare a figure | Export vector SVG or PDF at 90 or 180 mm, choose a high-resolution PNG or save the underlying branch frequencies as CSV. Figure styles are independent of the interface theme. |
 
 Studio reuses Phononwebsite’s dynamical matrix code under the [BSD 3-Clause license](public/phononwebsite-LICENSE.txt). See the [software credits](DATA.md#figures-models-and-software) for the upstream revision and dependencies.
@@ -33,6 +36,44 @@ You can also drop a [supported calculation](#input-formats) into the viewer. You
 - **Filters** include fixed volume, volume relaxed, multiple sources and imaginary modes. The last filter checks for a frequency below −0.1 cm⁻¹ on an archived path. It is a search aid. An unobserved instability can exist elsewhere in the Brillouin zone. Exact element symbols such as `Co` search by species.
 - **Structure details** opens from the line directly below the crystal title. Read the conventional lattice there and compare its cell lengths, angles, site count and volume with the input cell in the dialog. Symmetry uses the undistorted sites in the source structure and is independent of playback, rotation and supercell display. Moyo runs in a separate WebAssembly worker with a starting tolerance of 0.001 Å. For inputs over 2,048 sites, a timeout or failed identification, the viewer shows the original cell parameters. The library's groups are source metadata or precomputed estimates. See [provenance and exceptions](DATA.md).
 - **Export** provides SVG and vector PDF with 90 or 180 mm widths, PNG at 300 or 600 dpi, and 1200 dpi at 90 mm. Choose Journal, Monochrome, Colorblind safe, Viridis or Studio. Download a crystal image with transparent or solid background, a 5-second WebM where supported, or a CSV of frequencies in THz with a segment column for disconnected paths. Copy the citation before publication. Export uses all branches and omits the interactive marker.
+
+## Identify IR and Raman activity
+
+Open **IR & Raman**. Start with the current crystal, upload an ordered CIF or VASP 5 POSCAR, or enter the space group and one occupied Wyckoff orbit per line. For corundum, select **Al₂O₃ example**, or enter group 167 and the two lines `Al 12c` and `O 18e`. The hexagonal cell has a = 4.7597 Å and c = 12.9935 Å, with Al at (0, 0, 0.3523) and O at (0.3065, 0, ¼).
+
+| Γ activity for corundum | Optical irreps | Degrees of freedom |
+| --- | --- | --- |
+| IR | 2A₂u + 4Eu | 10 |
+| Raman | 2A₁g + 5Eg | 12 |
+| Hyper-Raman | 2A₁u + 2A₂u + 4Eu | 12 |
+
+The primitive cell has 10 atoms, 3 translations and 27 optical degrees of freedom. Channels overlap. Expand the site contributions, mechanical representation or tensor components, or save a CSV. The calculation uses the occupied Wyckoff sites, so specifying the space group alone is insufficient. Standard settings of the 230 space groups are supported. Use explicit symmetry operators for a nonstandard CIF and check the detected group and tolerance.
+
+These are symmetry selection rules for ordered, nonmagnetic structures. They give no peak intensities. For a primitive input with up to 256 atoms and eigenvectors, choose **Go to Γ** and select a branch. Studio checks the atom map, removes uniform translation and requires at least 99% projection on one optical irrep for a unique label. A directional LO–TO correction can mix modes. Band-only structures still allow a symmetry decomposition.
+
+## Scan a frozen phonon
+
+1. Choose **ML prediction → CHGNet → BaTiO3** at 0% strain and predict. Open **Frozen phonon → Lowest imaginary** to explore the unstable Γ mode. Another route is to import a calculation with eigenvectors and pick a point on the dispersion.
+2. Set **Start**, **End**, **Intervals** and **Phase**. The default −0.10 to +0.10 Å in 20 intervals includes both endpoints and the reference, giving 21 structures. The signed coordinate A sets the largest atomic displacement in Å. It is independent of the playback amplitude.
+3. Choose **Download ZIP** for `step_000/POSCAR`, `step_000/structure.cif` and subsequent frames, plus `mode.json`, `displacements.csv` and `scan.csv`. CIF uses P1 with all sites explicit. For a nonzero q, Studio determines commensurate diagonal repeats from the input lattice. The ZIP records the input q and its periodic value. Scans are limited to 20,000 atoms per frame and 200,000 atom positions in total.
+4. For DFT, use consistent fixed-cell single points, pseudopotentials, k mesh, spin state and convergence criteria. Keep the mode frozen. Fill `energy_eV` with total energies per supercell and choose **Load energy CSV**. Inspect or export the curve using **Save SVG** or **Save CSV**. If A = 0 is absent the reference is the lowest sampled energy.
+5. For a quick estimate, choose **Run NEP89**. This downloads the 15.6 MB GPUMD v4.9 NEP89 (20250409) model on demand and evaluates the current structures on your device. **Use local weights** accepts the same unmodified file. The browser checks its digest and limits the energy scan to 256 atoms per frame. No structure upload is needed. An energy calculation with NEP89 can use a mode from another model or DFT.
+
+For a lattice translation R the direction is the real part of `u exp[i(2π q·R + phase)]`, normalized by the largest site norm over the commensurate supercell. Verify the vector convention of imported files. The scan follows one supplied eigenvector. Degenerate subspaces can have several physically distinct directions. This tool does not enumerate isotropy subgroups, optimize a path or infer a double well from a negative harmonic frequency.
+
+The three BaTiO₃ references use separate CHGNet, MACE-MP-0b3 and NEP89 calculations with a = 4.000 Å, Γ branch 1, phase 0° and 51 samples at 0.01 Å intervals from −0.25 to +0.25 Å. Each model uses its own eigenvector. The chart labels precomputed points, imported data and browser calculations separately. Use DFT to check candidate minima.
+
+For larger scans or other potentials, install the corresponding [local calculator](#predict-from-a-structure) and run the following from the project root. The script and `predict.py` share model options. Load the resulting CSV into the same scan.
+
+```sh
+python scripts/frozen_scan.py scan.zip --model chgnet --output energies.csv
+```
+
+## Crystal figures and movies
+
+- Toggle **Polyhedra** beside the crystal title. In **Structure settings**, choose the central element, neighbor shell and opacity. The initial shell extends to 1.18 times the nearest distance. Periodic images complete boundary shells. Center-to-vertex sticks replace ordinary bonds while the shell is visible. Closed polyhedra require 4–16 neighbors, with limits of 4,000 displayed atoms and 2,000 polyhedra. Check the shell before interpreting a coordination environment.
+- Choose **Export → Crystal image** for an equilibrium structure with optional projected displacement arrows. Choose the arrow color, relative length and phase. **Auto phase** maximizes the sum of squared projected displacements. Rotation and crystal style carry over and the full structure is fitted to the output frame. SVG keeps the arrows as editable paths over a high-resolution PNG crystal layer. The maximum width is 4,252 pixels at 90 mm and 1,200 dpi or at 180 mm and 600 dpi.
+- Choose **Export → Mode GIF** for one repeating cycle with 16–40 frames at up to 1,920 × 1,440 pixels. Animation is illustrative. Both motion and arrows require eigenvectors. A GIF uses a limited color palette, so use the PNG or SVG for the printed figure.
 
 ## Input formats
 
@@ -87,7 +128,7 @@ Calculations use paired displacements of 0.015 Å, remove force drift, symmetriz
 
 ### In-browser predictions
 
-Select **ML prediction → Crystal examples**, a potential, a crystal and a linear strain from −3% to +3% at 1% intervals. All 336 combinations use compact force constants calculated directly at that strain, with fractional coordinates fixed in 3 × 3 × 3 supercells. The browser assembles and solves the dynamical matrix at each q point. GitHub Pages hosts static assets. New input structures require a local calculator.
+Select **ML prediction → Crystal examples**, a potential, a crystal and a linear strain from −3% to +3% at 1% intervals. All 336 combinations use compact force constants calculated directly at that strain, with fractional coordinates fixed in 3 × 3 × 3 supercells. The browser assembles and solves the dynamical matrix at each q point. GitHub Pages hosts static assets. New phonon calculations from bare input structures require a local calculator. Frozen-mode energy scans can run in the browser.
 
 | Phase | Examples |
 | --- | --- |
@@ -101,7 +142,7 @@ Regenerate the tables with `python scripts/examples.py chgnet`, `python scripts/
 
 ## Numerical and performance notes
 
-The plotted frequency is signed for unstable modes. Colors group branches 1–3 and 4 onward by index. Inspect the eigenvectors to determine their physical character, particularly for unstable crystals and crossings. The plotted paths use straight segments between samples. Phonopy eigenvectors are divided by the square root of the atomic mass and include the basis phase. Explicit Phononwebsite and MP displacements use their supplied complex components. Translated cells contribute the phase 2π q·R. Animation speed and amplitude are visual controls.
+The plotted frequency is signed for unstable modes. Colors group branches 1–3 and 4 onward by index. Inspect the eigenvectors to determine their physical character, particularly for unstable crystals and crossings. The plotted paths use straight segments between samples. Phonopy eigenvectors are divided by the square root of the atomic mass and include the basis phase. Explicit Phononwebsite and MP displacements use their supplied complex components. The bundled Phonix GaAs example has basis-phased mass-weighted vectors. Studio divides these by the square root of the atomic mass once. Translated cells contribute the phase 2π q·R. Animation speed and amplitude are visual controls.
 
 Each archived spectrum uses lossless, column-wise delta coding with float64 escapes. A dedicated worker verifies the transfer checksum on secure origins, decodes the selected dispersion and returns the plot before symmetry analysis completes. Hover or keyboard focus can prefetch one archive file. A bounded in-memory cache keeps up to 16 recently viewed archive records with an estimated 12 MiB budget. Selection changes cancel stale requests. The public index refreshes in the background. The default GaAs spectrum travels with the parser worker. Other mode files begin downloading while the worker starts. Up to eight small responses share a 4 MiB cache. Imported files are excluded.
 

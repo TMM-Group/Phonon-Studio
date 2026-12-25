@@ -1,0 +1,275 @@
+.act {
+  font-size: 14px;
+  line-height: 1.4;
+  --rule: 1px solid var(--border);
+  color: var(--text);
+}
+.act p {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 10px 0;
+}
+.act p[role="alert"] {
+  color: var(--note);
+}
+.act-tabs,
+.act-mode,
+.act-choices,
+.act-meta,
+.act-summary,
+.act-import {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.act-tabs {
+  border-radius: 10px;
+  border: var(--rule);
+  padding: 4px;
+  background: var(--input);
+  gap: 4px;
+  margin-bottom: 14px;
+}
+.act-tabs button {
+  flex: 1 1 132px;
+  min-height: 34px;
+  font-size: 13px;
+  border-radius: 7px;
+  font-weight: 560;
+  color: var(--sub);
+}
+.act-tabs button[aria-pressed="true"] {
+  background: var(--hover);
+  color: var(--mint);
+}
+.act-tabs button:not(:disabled):hover {
+  color: var(--mint);
+}
+.act-meta {
+  margin: 8px 0;
+  color: var(--sub);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.act-meta b {
+  color: var(--text);
+  font-size: 16px;
+}
+.act-meta label,
+.act-form label {
+  font-size: 13px;
+  color: var(--sub);
+}
+.act select {
+  appearance: auto;
+  padding: 0 7px;
+  font-size: 13px;
+  max-width: 100%;
+  color: var(--text);
+}
+.act-mode {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: var(--rule);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 13px;
+  color: var(--sub);
+}
+.act-choices {
+  gap: 7px;
+  justify-content: flex-start;
+  max-width: 100%;
+}
+.act-mode strong {
+  font-size: 15px;
+  color: var(--mint);
+}
+.act .btn {
+  height: 35px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+.act-import {
+  margin: 12px 0 14px;
+}
+.act-import p {
+  flex: 1 1 240px;
+  margin: 0;
+}
+.act-form {
+  display: flex;
+  gap: 15px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  margin: 14px 0;
+}
+.act-form label {
+  display: grid;
+  gap: 6px;
+  flex: 1 1 116px;
+}
+.act-form label:nth-child(2) {
+  flex: 1 1 145px;
+}
+.act-form input,
+.act-form textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 10px;
+  color: var(--text);
+  background: var(--input);
+  border: var(--rule);
+  border-radius: 7px;
+  font-size: 14px;
+}
+.act-form textarea {
+  resize: vertical;
+  line-height: 1.4;
+  min-height: 56px;
+}
+.act-form p {
+  flex: 2 1 220px;
+  margin: 0;
+}
+.act-summary {
+  margin: 18px 0 8px;
+  font-size: 13px;
+  color: var(--sub);
+}
+.act-summary span {
+  flex: 1 1 215px;
+}
+.act-summary .inline {
+  display: inline-flex;
+  align-items: center;
+  font-size: 13px;
+  gap: 4px;
+}
+.act-summary .inline svg,
+.act .btn svg {
+  height: 15px;
+  width: 15px;
+}
+.act-lines {
+  border: var(--rule);
+  border-radius: 9px;
+  overflow: hidden;
+  background: var(--input);
+}
+.act-line {
+  display: grid;
+  grid-template-columns: 112px 1fr 34px;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 14px;
+  color: var(--sub);
+  font-size: 13px;
+}
+.act-line + .act-line {
+  border-top: var(--rule);
+}
+.act-line b {
+  font-size: 15px;
+  color: var(--text);
+  font-weight: 560;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.act-line span:last-child {
+  color: var(--muted);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.act > .act-lines .act-line:first-child span:first-child {
+  color: var(--mint);
+}
+.act > .act-lines .act-line:nth-child(2) span:first-child {
+  color: var(--hi);
+}
+.act details {
+  border-top: var(--rule);
+  padding: 10px 0;
+  margin: 0;
+  font-size: 13px;
+}
+.act details:last-child {
+  padding-bottom: 0;
+}
+.act details summary {
+  font-weight: 570;
+  color: var(--text);
+}
+.act details[open] summary {
+  margin-bottom: 10px;
+}
+.act summary::marker {
+  color: var(--muted);
+}
+.act-scroll {
+  overflow: auto;
+  width: 100%;
+  max-height: 350px;
+  border: var(--rule);
+  border-radius: 7px;
+}
+.act table {
+  width: 100%;
+  border-collapse: collapse;
+  white-space: nowrap;
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: left;
+}
+.act th,
+.act td {
+  padding: 8px 10px;
+  font-weight: 440;
+  border-bottom: var(--rule);
+}
+.act tbody tr:last-child > * {
+  border-bottom: none;
+}
+.act thead th {
+  position: sticky;
+  top: 0;
+  background: var(--input);
+  font-weight: 600;
+  color: var(--text);
+}
+.act tbody th {
+  color: var(--text);
+  font-weight: 560;
+}
+.act .act-tensors td {
+  white-space: normal;
+  min-width: 85px;
+}
+@media (max-width: 560px) {
+  .act-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .act-line {
+    grid-template-columns: 90px 1fr 24px;
+    padding: 9px;
+    gap: 7px;
+    font-size: 12px;
+  }
+  .act-line b {
+    font-size: 14px;
+  }
+  .act-form {
+    gap: 10px;
+  }
+  .act p,
+  .act summary,
+  .act-summary {
+    font-size: 12px;
+  }
+  .act .act-mode {
+    padding: 9px;
+  }
+}

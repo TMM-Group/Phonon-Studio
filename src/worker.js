@@ -22,16 +22,28 @@ self.onmessage = async ({ data: request }) => {
         else if (/\.(csv|gp)$/i.test(name)) data = table(text, name);
         else {
           const json = JSON.parse(text);
-          data = await parseJson(json, strain, progress);
+          // The bundled GaAs file contains mass-weighted, basis-phased vectors.
+          const masses =
+            request.sample && json.atom_types?.join() === "Ga,As"
+              ? [69.723, 74.9216]
+              : null;
+          data = await parseJson(json, strain, progress, masses);
         }
       }
       const m = data.m;
       postMessage({ meta: m }, [m.freq.buffer]);
     } else {
       const vector = await data.get(request.i, request.b);
-      postMessage({ vector, q: data.m.q[request.i], key: request.key }, [
-        vector.buffer,
-      ]);
+      postMessage(
+        {
+          vector,
+          i: request.i,
+          b: request.b,
+          q: data.m.q[request.i],
+          key: request.key,
+        },
+        [vector.buffer],
+      );
     }
   } catch (e) {
     postMessage({ error: String(e.message).slice(0, 240), key: request.key });

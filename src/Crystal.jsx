@@ -1,5 +1,6 @@
 import React, { useRef, useEffect, useMemo } from "react";
 import { countAtoms, geometry, camera, fit, palette } from "./crystal.js";
+import { withPolyhedra } from "./polyhedra.js";
 import { renderer } from "./render.js";
 import { useSize } from "./Chart.jsx";
 const view = [1.137, -0.054, 0.76];
@@ -21,7 +22,12 @@ export default function Crystal({ m, vector: mode, p, api }) {
     p.bonds && p.style === "Ball and stick" && countAtoms(m, p.reps) <= 24000
       ? p.cutoff
       : 0;
-  const g = useMemo(() => geometry(m, p.reps, cutoff), [m, p.reps, cutoff]);
+  const base = useMemo(() => geometry(m, p.reps, cutoff), [m, p.reps, cutoff]);
+  const g = useMemo(
+    () =>
+      p.polyhedra ? withPolyhedra(base, m, p.polyCenter, p.polyShell) : base,
+    [base, m, p.polyhedra, p.polyCenter, p.polyShell],
+  );
   useEffect(() => {
     const engine = renderer(canvas.current);
     eng.current = engine;
@@ -91,7 +97,7 @@ export default function Crystal({ m, vector: mode, p, api }) {
     const paint = () => {
       if (dirty) {
         rot = camera(...angle.current);
-        box = fit(g, rot, el.width, el.height, p.cell);
+        box = fit(g.poly?.fit ?? g, rot, el.width, el.height, p.cell);
         box[0] *= zoom.current;
         axes();
         dirty = false;
@@ -177,26 +183,15 @@ export default function Crystal({ m, vector: mode, p, api }) {
       reset,
       canvas: el,
       gpu: eng.current.gpu,
-      bondCount: g.bonds.length / 2,
-      image: (width, bg) => {
-        try {
-          const dst = document.createElement("canvas");
-          dst.width = width;
-          dst.height = Math.round((width * h) / w);
-          size(dst.width, dst.height);
-          paint();
-          const c = dst.getContext("2d");
-          if (bg) {
-            c.fillStyle = bg;
-            c.fillRect(0, 0, dst.width, dst.height);
-          }
-          c.drawImage(el, 0, 0);
-          return dst;
-        } finally {
-          normal();
-          paint();
-        }
-      },
+      bondCount: (g.poly?.fit ?? g).bonds.length / 2,
+      scene: () => ({
+        g,
+        rot: camera(...angle.current),
+        zoom: zoom.current,
+        phase: tick.current,
+        p,
+        mode,
+      }),
     };
     // Let the dispersion reach the browser before issuing large WebGL draws.
     if (!document.hidden && inView) dirty = true;
@@ -225,11 +220,17 @@ export default function Crystal({ m, vector: mode, p, api }) {
           </span>
         ))}
       </div>
-      {(!m.vectors || g.n > 24000) && (
+      {(g.poly || !m.vectors || g.n > 24000) && (
         <small className="notice">
-          {!m.vectors
-            ? "Static structure · no eigenvectors"
-            : "Large cell · bonds hidden"}
+          {g.poly
+            ? g.poly.warning ||
+              g.poly.center +
+                " · " +
+                g.poly.count +
+                (g.poly.count === 1 ? " polyhedron" : " polyhedra")
+            : !m.vectors
+              ? "Static structure · no eigenvectors"
+              : "Large cell · bonds hidden"}
         </small>
       )}
     </div>
