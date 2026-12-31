@@ -1,3 +1,4 @@
+import { expandedSources } from "./expandedCatalog.js";
 import { models } from "./potentials.js";
 export const variant = (id) =>
   id.includes("volrelax") ? "Volume relaxed" : "Fixed volume";
@@ -12,6 +13,8 @@ export const sources = {
   PX: "Phonix",
   MP: "Materials Project",
   DB: "PhononDB",
+  MPH: expandedSources.MPH.name,
+  MP40: expandedSources.MP40.name,
   ML: "ML prediction",
   file: "Local file",
 };
@@ -31,6 +34,8 @@ export function pxUrl(id) {
 }
 export function record(row) {
   const [id, formula, source, title, local, mdr] = row;
+  if (row.expanded)
+    return { id, formula, source, title: sources[source], ...row.expanded };
   const url = local
     ? "data/" + local + ".json.gz"
     : source === "DB"
@@ -45,6 +50,7 @@ export function record(row) {
   return { id, formula, source, title: title || sources[source], url, mdr };
 }
 export function originalRecord(s) {
+  if (expandedSources[s.source]) return expandedSources[s.source].url;
   if (s.archiveId)
     return "https://huggingface.co/datasets/phonix-db/phonix-full";
   if (s.source === "PX") return s.id ? pxUrl(s.id) : px;
@@ -84,6 +90,22 @@ export function credit(s, m) {
         ? by
         : "Verify the original NIMS Rights statement before reuse. Where applicable, CC BY 4.0 " +
           by,
+    ],
+    MPH: [
+      expandedSources.MPH.citation +
+        " DFT harmonic bands; published path frequencies. Source archive: " +
+        s.original,
+      originalRecord(s),
+      by,
+    ],
+    MP40: [
+      expandedSources.MP40.citation +
+        " MLP: MatterSim-v1.0.0-5M. Reconstructed using Phonopy from published force constants; workflow label: " +
+        s.status +
+        ". Source YAML: " +
+        s.original,
+      originalRecord(s),
+      by,
     ],
     ML: [
       (models[s.model]?.credit || "ML prediction") +

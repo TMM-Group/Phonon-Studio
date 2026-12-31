@@ -77,8 +77,12 @@ export function groupAt(index, source, id) {
       ? "Phonix archive"
       : source === "MP"
         ? "MP DFPT structure"
-        : index?.nims?.has(id)
-          ? "NIMS directory"
-          : "PhononDB structure";
+        : source === "MPH"
+          ? "MP harmonic source structure"
+          : source === "MP40"
+            ? "MP40 reported space group (source structure)"
+            : index?.nims?.has(id)
+              ? "NIMS directory"
+              : "PhononDB structure";
   return value ? { number: value, kind } : null;
 }

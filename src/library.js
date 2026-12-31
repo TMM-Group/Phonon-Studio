@@ -1,3 +1,4 @@
+import { methods, readExpanded } from "./expandedCatalog.js";
 import { decode } from "./data.js";
 import { featured, sources, variant } from "./catalog.js";
 import { archiveUrl, feed } from "./archive.js";
@@ -21,6 +22,8 @@ export const filters = [
   "Archive bands",
   "DOS only",
   "Imaginary modes",
+  "MP40 unstable label",
+  "MP40 stable label",
   "Fixed volume",
   "Volume relaxed",
   "Multiple sources",
@@ -47,10 +50,13 @@ const yieldUI = () =>
 export async function buildCatalog(
   [index, ph, info, seed, symmetry],
   extra = {},
+  expanded = [],
 ) {
   const groups = {
     ...symmetry,
     PX: { ...symmetry?.PX },
+    MPH: {},
+    MP40: {},
     nims: new Set(symmetry?.nims),
   };
   const rows = [],
@@ -95,6 +101,12 @@ export async function buildCatalog(
             ? "dos"
             : "details";
       if (file || hasBands) ready++;
+    } else if (r.expanded) {
+      row.expanded = r.expanded;
+      row[7] = r.expanded.url ? "expanded" : "metadata";
+      if (r.expanded.sg) groups[s][id] = r.expanded.sg;
+      if (r.expanded.minimum !== null)
+        row.minimum = r.expanded.minimum * 33.35640952;
     } else row[7] = file ? "modes" : "linked";
     const group = groupAt(groups, s, id);
     row.sg = group?.options || (group?.number ? [group.number] : []);
@@ -116,6 +128,19 @@ export async function buildCatalog(
     add([id, info[id][0], "PX", t]);
     if (i % 2000 === 1999) await yieldUI();
   }
+  for (let i = 0; i < expanded.length; i++) {
+    const e = expanded[i];
+    const r = [e.id, e.formula, e.source, sources[e.source]];
+    r.expanded = e;
+    add(r);
+    if (i % 2000 === 1999) await yieldUI();
+  }
+  const coverage = {};
+  for (const r of rows) {
+    const c = (coverage[r[2]] ??= { indexed: 0, bands: 0 });
+    c.indexed++;
+    if (isBand(r)) c.bands++;
+  }
   // Stable partition keeps featured materials first and verified bands ahead of summaries.
   const accessible = rows.filter(isBand);
   return {
@@ -123,12 +148,19 @@ export async function buildCatalog(
     groups,
     byId,
     ready,
+    coverage,
   };
 }
 export function isBand(r) {
-  return !["dos", "details"].includes(r[7]);
+  return !["dos", "details", "metadata"].includes(r[7]);
 }
-export function matchRows(catalog, query, source, filter) {
+export function matchRows(
+  catalog,
+  query,
+  source,
+  filter,
+  method = "All methods",
+) {
   const q = normalize(query),
     sg = /^(?:sg\s*|#)(\d{1,3})$/.exec(q)?.[1];
   const exact = /^mp-\d+$/.test(q);
@@ -137,12 +169,18 @@ export function matchRows(catalog, query, source, filter) {
     .split(/\s+/)
     .map((t) => [normalize(t), elements.has(t) ? " " + t + " " : null]);
   const selected = exact ? catalog.byId.get(q) || [] : catalog.items;
-  if (!q && source === "All sources" && filter === "All records")
+  if (
+    !q &&
+    source === "All sources" &&
+    filter === "All records" &&
+    method === "All methods"
+  )
     return selected;
   const matches = [],
     rest = [];
   for (const row of selected) {
     if (source !== "All sources" && sources[row[2]] !== source) continue;
+    if (method !== "All methods" && methods[row[2]] !== method) continue;
     const access = row[7];
     if (
       (filter === "Bands only" && !isBand(row)) ||
@@ -150,6 +188,9 @@ export function matchRows(catalog, query, source, filter) {
       (filter === "Archive bands" && !row.archive) ||
       (filter === "DOS only" && access !== "dos") ||
       (filter === "Imaginary modes" && !(row.minimum < -0.1)) ||
+      (filter === "MP40 unstable label" &&
+        row.expanded?.status !== "completed-phonon unStable") ||
+      (filter === "MP40 stable label" && row.expanded?.status !== "Stable") ||
       (filter === "Fixed volume" &&
         (row[2] !== "PX" || row[0].includes("-"))) ||
       (filter === "Volume relaxed" && !row[0].endsWith("-volrelax")) ||
@@ -178,7 +219,9 @@ export function matchRows(catalog, query, source, filter) {
 let base,
   catalog,
   refreshing,
-  refreshAt = 0;
+  refreshAt = 0,
+  knownExpanded = [],
+  knownArchive = {};
 const listeners = new Set();
 async function read(url, options = {}) {
   const res = await fetch(url, { credentials: "omit", ...options });
@@ -208,7 +251,8 @@ export function loadCatalog() {
       ),
     )
       .then(async (x) => {
-        update(await buildCatalog(x));
+        knownExpanded = await readExpanded(read, true);
+        update(await buildCatalog(x, {}, knownExpanded));
         return x;
       })
       .catch((e) => {
@@ -219,13 +263,32 @@ export function loadCatalog() {
   return base.then((local) => {
     if (!refreshing && Date.now() > refreshAt) {
       refreshAt = Date.now() + 5 * 60 * 1000;
-      refreshing = read(feed + "index.json.gz", {
-        signal: AbortSignal.timeout?.(12000),
-      })
-        .then(async (extra) => {
-          if (Object.keys(extra).some((k) => !local[3][k]))
-            update(await buildCatalog(local, extra));
-        })
+      let queue = Promise.resolve();
+      const rebuild = () => {
+        queue = queue.then(async () =>
+          update(await buildCatalog(local, knownArchive, knownExpanded)),
+        );
+        return queue;
+      };
+      refreshing = Promise.all([
+        read(feed + "index.json.gz", { signal: AbortSignal.timeout?.(12000) })
+          .then((extra) => {
+            knownArchive = { ...knownArchive, ...extra };
+            return rebuild();
+          })
+          .catch(() => {}),
+        readExpanded(read).then((expanded) => {
+          const all = new Map(
+            knownExpanded.map((e) => [e.source + ":" + e.id, e]),
+          );
+          for (const e of expanded) {
+            const key = e.source + ":" + e.id;
+            if (e.url || !all.get(key)?.url) all.set(key, e);
+          }
+          knownExpanded = [...all.values()];
+          return rebuild();
+        }),
+      ])
         .catch(() => {
           refreshAt = Date.now() + 60000;
         })

@@ -1,3 +1,4 @@
+import { expandedSources, methods } from "./expandedCatalog.js";
 import {
   loadCatalog,
   currentCatalog,
@@ -236,6 +237,7 @@ function Library({ load, open }) {
     [query, setQuery] = useState(""),
     [filter, setFilter] = useState("All sources"),
     [accessFilter, setAccess] = useState("All records"),
+    [method, setMethod] = useState("All methods"),
     [catalog, setCatalog] = useState(currentCatalog),
     [page, setPage] = useState(0),
     [error, setError] = useState("");
@@ -252,8 +254,9 @@ function Library({ load, open }) {
   }, []);
   const groups = catalog?.groups;
   const result = useMemo(
-    () => (catalog ? matchRows(catalog, query, filter, accessFilter) : []),
-    [catalog, query, filter, accessFilter],
+    () =>
+      catalog ? matchRows(catalog, query, filter, accessFilter, method) : [],
+    [catalog, query, filter, accessFilter, method],
   );
   const start =
     Math.min(page, Math.max(0, Math.ceil(result.length / 8) - 1)) * 8;
@@ -277,6 +280,56 @@ function Library({ load, open }) {
     load({ ...target, catalogGroup: group?.number ? group : null });
   }
   if (detail) {
+    if (detail.expanded) {
+      const e = detail.expanded,
+        src = expandedSources[e.source];
+      return (
+        <div className="expandedDetail">
+          <button className="inline" onClick={() => setDetail(null)}>
+            ← Back to library
+          </button>
+          <h3>
+            {subscript(e.formula)} · mp-{e.id}
+          </h3>
+          <p>
+            <b>
+              {src.name} · {src.method}
+            </b>{" "}
+            — {src.description}
+          </p>
+          <p>
+            Reported space group: <Group number={e.sg} />
+          </p>
+          {e.status && (
+            <p>
+              Original workflow label:{" "}
+              <b>{e.status === "Stable" ? "Stable" : "Unstable"}</b>. This is an
+              MLP prediction, not a DFT stability verdict.
+            </p>
+          )}
+          <p>
+            Original file: <code>{e.original}</code>
+          </p>
+          <p>
+            The original archive has a completed record, but its spectrum has
+            not yet been mirrored. Download the original YAML from the data
+            provider; a Phonopy force-constants YAML can be converted to
+            band.yaml locally.
+          </p>
+          <a
+            className="btn outline"
+            href={src.url}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Open original dataset <ExternalLink size={15} />
+          </a>
+          <p className="explain">
+            {src.citation} · <a href={by}>CC BY 4.0</a>
+          </p>
+        </div>
+      );
+    }
     const records = catalog.byId.get(detail.base);
     const latest = records.find((r) => r[2] === "PX" && r[0] === detail[0]);
     return (
@@ -285,7 +338,7 @@ function Library({ load, open }) {
         close={() => setDetail(null)}
         load={openRecord}
         group={groupAt(groups, "PX", detail[0])}
-        alternates={records.filter((r) => r[2] !== "PX")}
+        alternates={records.filter((r) => r[2] !== "PX" && isBand(r))}
       />
     );
   }
@@ -312,7 +365,23 @@ function Library({ load, open }) {
             setPage(0);
           }}
           label="Database"
-          options={["All sources", "Phonix", "Materials Project", "PhononDB"]}
+          options={[
+            "All sources",
+            "Phonix",
+            "Materials Project",
+            "PhononDB",
+            expandedSources.MPH.name,
+            expandedSources.MP40.name,
+          ]}
+        />
+        <Select
+          value={method}
+          set={(v) => {
+            setMethod(v);
+            setPage(0);
+          }}
+          label="Calculation method"
+          options={["All methods", "DFT", "MLP"]}
         />
         <Select
           value={accessFilter}
@@ -323,6 +392,35 @@ function Library({ load, open }) {
           label="Availability"
           options={filters}
         />
+      </div>
+      <div className="datasetCoverage">
+        {Object.entries(expandedSources).map(([key, src]) => {
+          const c = catalog?.coverage?.[key];
+          return (
+            <button
+              key={key}
+              onClick={() => {
+                setFilter(src.name);
+                setMethod("All methods");
+                setAccess("All records");
+                setPage(0);
+              }}
+              title={src.description}
+            >
+              <strong>
+                {src.name}{" "}
+                <span className={"methodTag " + src.method.toLowerCase()}>
+                  {src.method}
+                </span>
+              </strong>
+              <small>
+                {(c?.indexed ?? 0).toLocaleString("en-US")} indexed ·{" "}
+                {(c?.bands ?? 0).toLocaleString("en-US")} with bands /{" "}
+                {src.total.toLocaleString("en-US")} upstream
+              </small>
+            </button>
+          );
+        })}
       </div>
       <div className="pager">
         <span>
@@ -336,10 +434,14 @@ function Library({ load, open }) {
           title="Verified Phonix calculations with local or indexed spectra"
         >
           {catalog &&
-          filter === "Phonix" &&
+          filter !== "All sources" &&
           !query &&
           accessFilter === "All records"
-            ? catalog.ready.toLocaleString("en-US") + " with bands"
+            ? (
+                catalog.coverage?.[
+                  Object.keys(sources).find((k) => sources[k] === filter)
+                ]?.bands ?? 0
+              ).toLocaleString("en-US") + " with bands"
             : null}
         </span>
         <span>
@@ -383,14 +485,17 @@ function Library({ load, open }) {
           const group = groupAt(groups, s, id);
           const preview = !isBand(r);
           const archive =
-            access === "archive" ||
-            accessFilter === "Archive bands" ||
-            accessFilter === "Imaginary modes";
+            !!r.archive &&
+            (access === "archive" ||
+              accessFilter === "Archive bands" ||
+              accessFilter === "Imaginary modes");
           const target = archive ? r.archive : preview ? null : record(r);
           const label = preview
             ? access === "dos"
               ? "DOS only"
-              : "Details"
+              : access === "metadata"
+                ? "Source record"
+                : "Details"
             : archive
               ? "Bands"
               : file
@@ -428,7 +533,16 @@ function Library({ load, open }) {
                   {group?.reference && <sup>*</sup>}
                 </span>
                 <span className="rowSource">
-                  {sources[s]}
+                  {sources[s]}{" "}
+                  <span className={"methodTag " + methods[s]?.toLowerCase()}>
+                    {methods[s]}
+                  </span>
+                  {r.expanded?.status && (
+                    <small>
+                      {r.expanded.status === "Stable" ? "Stable" : "Unstable"} ·
+                      MatterSim
+                    </small>
+                  )}
                   {s === "PX" && (
                     <small>
                       {variant(id)}
@@ -447,6 +561,18 @@ function Library({ load, open }) {
                   <ChevronRight />
                 </span>
               </button>
+              {expandedSources[s] && (
+                <a
+                  className="icon"
+                  title="Open original dataset"
+                  aria-label={"Open " + sources[s] + " source"}
+                  href={expandedSources[s].url}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <ExternalLink />
+                </a>
+              )}
               {s === "PX" && (
                 <a
                   className="icon"
@@ -472,10 +598,12 @@ function Library({ load, open }) {
       </div>
       <p className="explain">
         {accessFilter === "Imaginary modes"
-          ? "Archive paths with a sampled frequency below −0.1 cm⁻¹. This filter does not establish dynamical stability. "
+          ? "Available paths with a sampled frequency below −0.1 cm⁻¹. MP40 workflow labels have a different threshold and separate filters. This filter does not establish dynamical stability. "
           : null}
-        Full modes include vibrations. Bands show a static crystal and the
-        Phonix v2026.03.28 dispersion, before the Born charge correction.
+        Full modes include vibrations. Bands-only records show a static crystal
+        and dispersion. Phonix archive bands predate the Born charge correction.
+        New source totals are upstream counts, not mirrored spectra. DFT and MLP
+        results are separate calculations.
         {filter === "Phonix"
           ? " DOS only and Details can offer calculations from other sources."
           : ""}
@@ -654,6 +782,20 @@ function Docs({ m, s, api }) {
         batch terms, including <a href={by}>CC BY 4.0</a> where applicable.
         Contact MP about acknowledgements before repackaging and publicly
         redistributing its data.
+      </p>
+      <p>
+        <a href={expandedSources.MPH.url}>Materials Project Phonon v1.1</a> ·
+        DFT harmonic bands (pheasy), 26,413 upstream compounds.{" "}
+        <a href={by}>CC BY 4.0</a>. The Setyawan–Curtarolo path is imported from
+        the source band YAML.
+      </p>
+      <p>
+        <a href={expandedSources.MP40.url}>PhononBench-MP40 V1</a> ·{" "}
+        <b>MLP (MatterSim-v1.0.0-5M)</b>, 46,899 completed records.{" "}
+        {expandedSources.MP40.citation} <a href={by}>CC BY 4.0</a>. Source
+        stability labels are separate from the derived path frequencies;
+        relaxation failures are excluded. Phonopy reconstructs bands from the
+        archived force constants; these are not new DFT calculations.
       </p>
       <p>
         Include the creator, source, license and changes in your publication. No
@@ -947,6 +1089,14 @@ function App() {
                 mp-{s.id.split("-")[0]}
               </button>
             )}
+            {s?.source && s.source !== "ML" && (
+              <button
+                className={"methodTag " + methods[s.source]?.toLowerCase()}
+                onClick={() => open("Documentation")}
+              >
+                {methods[s.source] || "Unspecified"}
+              </button>
+            )}
             {s?.source === "ML" && (
               <button className="pred" onClick={() => open("ML prediction")}>
                 ML estimate
@@ -981,6 +1131,27 @@ function App() {
         </div>
         {m && (
           <>
+            {expandedSources[s.source] && (
+              <div className="archiveNotice">
+                <Info size={16} />
+                <span>
+                  {expandedSources[s.source].name} ·{" "}
+                  {expandedSources[s.source].description} · Frequencies only; no
+                  eigenvectors.{" "}
+                  {s.status &&
+                    "Original workflow label: " +
+                      (s.status === "Stable" ? "Stable" : "Unstable") +
+                      "."}
+                </span>
+                <a
+                  href={expandedSources[s.source].url}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Original data <ExternalLink size={13} />
+                </a>
+              </div>
+            )}
             {s.archiveId && (
               <div className="archiveNotice">
                 <Info size={16} />
