@@ -1,7 +1,7 @@
 name: Build MP harmonic and MP40 data
 on:
   push:
-    branches: [main, phonon-data-probe]
+    branches: [main]
     paths: ['scripts/expanded_data.py', '.github/workflows/expanded-data.yml']
   workflow_dispatch:
     inputs:
@@ -47,7 +47,7 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git config remote.origin.promisor true
           git config remote.origin.partialclonefilter blob:none
-          if [ "${{ inputs.scope }}" = full ]; then
+          if [ "${{ github.event_name }}" = push ] || [ "${{ inputs.scope }}" = full ]; then
             python3 -u scripts/expanded_data.py "${{ matrix.kind }}" --shard "${{ matrix.shard }}"
           else
             python3 -u scripts/expanded_data.py "${{ matrix.kind }}" --shard "${{ matrix.shard }}" --seed

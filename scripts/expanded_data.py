@@ -96,36 +96,51 @@ def group(payload):
     return int(result.number) if result else 0
 
 def mp_archive(raw, out, archive, expected):
-    import re
     rows={}
-    # Ordered tar entries usually group materials; keep compressed bands and summaries only.
-    pending={}
-    with tarfile.open(raw,"r:*") as tar:
-        for m in tar:
-            match=re.fullmatch(r"(?:.*/)?mp-(\d+)/06_harmonic_phonons/(summary.json.gz|band_setyawan_curtarolo.yaml.gz)",m.name)
-            if not m.isfile() or not match: continue
-            ident,name=match.groups()
-            pair=pending.setdefault(ident,{})
-            pair[name]=tar.extractfile(m).read()
-            if len(pair)!=2: continue
-            try:
-                meta=json.loads(gzip.decompress(pair["summary.json.gz"]))
-                if str(meta.get("mp_id", "")) != "mp-"+ident:
-                    raise ValueError("Summary ID mismatch")
-                data,minimum=mp_bands(pair["band_setyawan_curtarolo.yaml.gz"])
-                formula=str(meta["formula_pretty"])
-                # Reject a name/geometry mismatch; compare the reduced element ratios.
-                from ase.formula import Formula
-                counts=Formula(formula).count()
-                geom=collections.Counter(data["cell"]["types"])
-                if set(counts)!=set(geom) or len({geom[k]/v for k,v in counts.items()})!=1:
-                    raise ValueError("Formula mismatch")
-                path="bands/"+ident+".json.gz"
-                gz(out/path,data)
-                rows[ident]=[formula,group(data),minimum,path,archive,""]
-            except Exception as e: print("Rejected",ident,str(e)[:160],flush=True)
-            del pending[ident]
-    print("MP",archive,"verified",len(rows),"of expected",expected,"unpaired",len(pending),flush=True)
+    current=None
+    pair={}
+    def materials():
+        nonlocal current,pair
+        with tarfile.open(raw,"r:*") as tar:
+            for m in tar:
+                match=re.fullmatch(r"(?:.*/)?mp-(\d+)/06_harmonic_phonons/(summary.json.gz|band_setyawan_curtarolo.yaml.gz|band_hinuma.yaml.gz|band_latimer_munro.yaml.gz)",m.name)
+                if not m.isfile() or not match: continue
+                ident,name=match.groups()
+                if current is not None and ident!=current:
+                    yield current,pair
+                    pair={}
+                current=ident
+                pair[name]=tar.extractfile(m).read()
+            if current is not None: yield current,pair
+    for ident,pair in materials():
+        try:
+            meta=json.loads(gzip.decompress(pair["summary.json.gz"]))
+            if str(meta.get("mp_id", "")) != "mp-"+ident: raise ValueError("Summary ID mismatch")
+            formula=str(meta["formula_pretty"])
+            sg=int(meta.get("symmetry",{}).get("number",0) or 0)
+            path=""
+            minimum=None
+            original=archive
+            for name in ("band_setyawan_curtarolo.yaml.gz","band_hinuma.yaml.gz","band_latimer_munro.yaml.gz"):
+                if name not in pair: continue
+                try:
+                    data,minimum=mp_bands(pair[name])
+                    from ase.formula import Formula
+                    counts=Formula(formula).count()
+                    geom=collections.Counter(data["cell"]["types"])
+                    if set(counts)!=set(geom) or len({geom[k]/v for k,v in counts.items()})!=1:
+                        raise ValueError("Formula mismatch")
+                    path="bands/"+ident+".json.gz"
+                    gz(out/path,data)
+                    sg=group(data) or sg
+                    original=archive+" / mp-"+ident+"/"+name
+                    break
+                except Exception as e:
+                    print("Rejected band",ident,name,str(e)[:140],flush=True)
+                    minimum=None;path=""
+            rows[ident]=[formula,sg,minimum,path,original,""]
+        except Exception as e: print("Rejected metadata",ident,str(e)[:160],flush=True)
+    print("MP",archive,"indexed",len(rows),"of expected",expected,"bands",sum(bool(r[3]) for r in rows.values()),flush=True)
     return rows
 
 def mp40_metadata(raw):
@@ -149,18 +164,20 @@ def mp40_metadata(raw):
         if len(rows)!=46899: raise ValueError(f"Expected 46,899 completed entries, got {len(rows)}")
     return rows
 
-def mp40_bands(raw, out, metadata, shard, limit):
+def mp40_bands(raw, out, metadata, shard, limit, *, skip=(), checkpoint=None):
     import numpy as np
     import phonopy
     from phonopy.phonon.band_structure import get_band_qpoints_by_seekpath
     lookup={Path(row[4]).name:(ident,row) for ident,row in metadata.items() if f"resume_le40_gpu{shard}/" in row[4]}
     rows={}
+    processed=set(skip)
+    completed=0
     with tempfile.TemporaryDirectory() as d, tarfile.open(raw,"r:gz") as tar:
         tmp=Path(d)/"input.yaml"
         for m in tar:
             if not m.isfile() or Path(m.name).name not in lookup: continue
             ident,row=lookup[Path(m.name).name]
-            if ident in rows: raise ValueError("Duplicate source YAML: "+ident)
+            if ident in processed: continue
             try:
                 tmp.write_bytes(tar.extractfile(m).read())
                 ph=phonopy.load(tmp)
@@ -179,11 +196,15 @@ def mp40_bands(raw, out, metadata, shard, limit):
                 path="bands/"+ident+".json.gz"
                 gz(out/path,payload)
                 rows[ident]=[row[0], row[1], minimum,path,row[4],row[5]]
-                if len(rows)%100==0: print("MP40 shard",shard,len(rows),flush=True)
-                if limit and len(rows)>=limit: break
+                processed.add(ident); completed+=1
+                if completed%100==0: print("MP40 shard",shard,completed,flush=True)
+                if checkpoint and len(rows)>=300:
+                    checkpoint(rows)
+                    rows={}
+                if limit and completed>=limit: break
             except Exception as e: print("Rejected",ident,str(e)[:160],flush=True)
-    print("MP40 shard",shard,"converted",len(rows),"of",len(lookup),flush=True)
-    return rows
+    print("MP40 shard",shard,"converted",completed,"total verified",len(processed),"of",len(lookup),flush=True)
+    return rows, len(processed)==len(lookup)
 
 def git(*args,env=None,raw=False,check=True):
     p=subprocess.run(["git",*args],stdout=subprocess.PIPE,check=check,env=env)
@@ -206,7 +227,23 @@ def publish(out, branch, updates, done, kind):
         env=dict(os.environ,GIT_INDEX_FILE=tmp+"/index",GIT_WORK_TREE=str(out.resolve()))
         git("read-tree",parent or "--empty",env=env)
         git("add","--","README.md","index.json.gz",env=env)
-        if (out/"bands").exists(): git("add","--","bands",env=env)
+        if (out/"bands").exists(): git("add","--ignore-removal","--","bands",env=env)
+        # Check every indexed band actually exists. Recover files from earlier
+        # commits if a previous data publisher dropped old worktree paths.
+        required={r[3] for r in index["rows"].values() if r[3]}
+        present=set(git("ls-files",env=env).splitlines())
+        missing=required-present
+        if missing and parent:
+            git("fetch","-q","--no-tags","--depth=200","--filter=blob:none","origin",ref)
+            for old_commit in git("rev-list","FETCH_HEAD").splitlines():
+                for line in git("ls-tree","-r",old_commit,"bands").splitlines():
+                    info,path=line.split("\t",1)
+                    if path in missing:
+                        mode,typ,sha=info.split()
+                        git("update-index","--add","--cacheinfo",f"{mode},{sha},{path}",env=env)
+                        missing.remove(path)
+                if not missing: break
+        if missing: raise ValueError(f"Index references {len(missing)} missing files; refusing to publish.")
         tree=git("write-tree",env=env)
         sha=git("commit-tree",tree,*(["-p",parent] if parent else []),"-m",f"{kind}: {len(index['rows'])} verified records",env=env)
         git("push","origin",sha+":"+ref)
@@ -224,10 +261,15 @@ def main():
     p.add_argument("--shard",type=int,default=0)
     p.add_argument("--seed",action="store_true",help="MP: small archives; MP40: first 30 valid records per shard")
     p.add_argument("--limit",type=int,default=0,help="MP: max archive count this run")
+    p.add_argument("--repair",action="store_true",help="Verify and recover indexed band paths without re-downloading")
     a=p.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
         root=Path(tmp); out=root/"out"; out.mkdir()
         raw=root/"archive"
+        if a.repair:
+            branch=("mp-harmonic-data-" if a.kind=="mph" else "mp40-data-")+str(a.shard)
+            if git("ls-remote","origin","refs/heads/"+branch): publish(out,branch,{},[],"mph" if a.kind=="mph" else "mp40")
+            return
         if a.kind=="mph":
             manifest=root/"manifest.tsv"
             download(ZENODO+"manifest.tsv?download=1",manifest,"1d823421f74dcdab9980bce97a4c5e5d","md5")
@@ -242,10 +284,13 @@ def main():
                 if not re.fullmatch(r"mp_\d+-\d+\.tar",name): raise ValueError(name)
                 download(ZENODO+name+"?download=1",raw,f["sha256"],size=size)
                 rows=mp_archive(raw,out,name,int(f["mp_id_count"]))
-                if not rows: raise ValueError("No verified bands in "+name)
+                if not rows:
+                    print("No verified records in",name,flush=True)
+                    raw.unlink()
+                    continue
                 publish(out,branch,rows,[name],"mph")
                 import shutil
-                shutil.rmtree(out/"bands")
+                shutil.rmtree(out/"bands",ignore_errors=True)
                 raw.unlink()
                 n+=1
                 if a.limit and n>=a.limit: break
@@ -260,7 +305,16 @@ def main():
                 if "complete" in already(branch): return
                 ident,md5=MP40_SHARDS[a.shard]
                 download(SCI+ident,raw,md5,"md5")
-                rows=mp40_bands(raw,out,records,a.shard,30 if a.seed else 0)
-                if not rows: raise ValueError("No verified MP40 bands")
-                publish(out,branch,rows,["seed" if a.seed else "complete"],"mp40")
+                skip=set()
+                if git("ls-remote","origin","refs/heads/"+branch):
+                    git("fetch","-q","--no-tags","--depth=1","--filter=blob:none","origin","refs/heads/"+branch)
+                    skip=set(json.loads(gzip.decompress(git("show","FETCH_HEAD:index.json.gz",raw=True)))["rows"])
+                def checkpoint(rows):
+                    publish(out,branch,rows,[],"mp40")
+                    import shutil
+                    shutil.rmtree(out/"bands",ignore_errors=True)
+                rows,complete=mp40_bands(raw,out,records,a.shard,30 if a.seed else 0,skip=skip,checkpoint=checkpoint)
+                if not rows and not skip and not complete: raise ValueError("No verified MP40 bands")
+                publish(out,branch,rows,["complete"] if complete else [],"mp40")
+
 if __name__=="__main__": main()
