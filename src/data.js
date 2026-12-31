@@ -1,4 +1,5 @@
 import { load, JSON_SCHEMA } from "js-yaml";
+import { labelExpandedPath } from "./qpath.js";
 import { gunzipSync } from "fflate";
 import { solveHermitianEigenSystem } from "./vendor/dynamicalmatrix.js";
 
@@ -221,30 +222,20 @@ export async function parseJson(
       start = end;
       return pair;
     });
-    return fromBuffer(
-      finish({
-        q,
-        seg,
-        labels: labels?.length
-          ? labels
-          : seg.flatMap(([a, b]) =>
-              [a, b - 1].map((i) => [
-                i,
-                q[i].every((v) => Math.abs(v - Math.round(v)) < 1e-7)
-                  ? "Γ"
-                  : "(" + q[i].map((v) => Number(v.toFixed(3))).join(",") + ")",
-              ]),
-            ),
-        types,
-        pos,
-        lattice,
-        nb,
-        x,
-        freq: Float64Array.from(frequencyTHz.flat()),
-        vectors: false,
-      }),
-      null,
-    );
+    const m = finish({
+      q,
+      seg,
+      labels,
+      types,
+      pos,
+      lattice,
+      nb,
+      x,
+      freq: Float64Array.from(frequencyTHz.flat()),
+      vectors: false,
+    });
+    labelExpandedPath(m);
+    return fromBuffer(m, null);
   }
   if (j.archiveBands) {
     const { x, frequencies, labels } = j.archiveBands;

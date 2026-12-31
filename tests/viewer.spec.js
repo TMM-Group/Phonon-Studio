@@ -57,6 +57,7 @@ test("Appearance, Phonix rows and switching between archived and interactive mod
   await expect(page.locator("html")).toHaveAttribute("data-theme", "Light");
   await click("Data library");
   await select("Database", "Phonix");
+  await select("Availability", "All records");
   await expect(page.locator(".pager")).toContainText("28,094 records");
   await expect(page.locator(".record b")).toHaveText([
     "GaAs",

@@ -50,6 +50,8 @@ jobs:
       - name: Snapshot expanded phonon indexes
         id: expanded
         run: python3 scripts/mirror_expanded.py dist
+      - name: Validate bundled dispersions with the viewer parser
+        run: node scripts/check_expanded.mjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

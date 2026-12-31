@@ -18,7 +18,20 @@ export async function modeFile(source, signal) {
     }
     bytes -= hit.blob.size;
   }
-  const response = await fetch(url, { credentials: "omit", signal });
+  const options = { credentials: "omit", signal };
+  let response;
+  if (source.local) {
+    try {
+      response = await fetch(new URL(source.local, document.baseURI), options);
+    } catch (err) {
+      if (signal.aborted) throw err;
+    }
+  }
+  if (
+    !response?.ok ||
+    response.headers.get("content-type")?.includes("text/html")
+  )
+    response = await fetch(url, options);
   if (!response.ok)
     throw Error(
       "Data source returned HTTP " +

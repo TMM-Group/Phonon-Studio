@@ -32,6 +32,7 @@ export const methods = {
 };
 export const feeds = [
   ["MP40", "mp40-index"],
+  ["MP40", "mp40-priority"],
   ...Array.from({ length: 4 }, (_, i) => ["MPH", "mp-harmonic-data-" + i]),
   ...Array.from({ length: 4 }, (_, i) => ["MP40", "mp40-data-" + i]),
 ];
@@ -59,6 +60,11 @@ export function mergeExpanded(results) {
       const key = source + ":" + id;
       const old = combined.get(key);
       if (old?.url && !file) continue;
+      // Deployment snapshots keep selected spectra next to their indexes.
+      const local =
+        file && index.local?.includes(id)
+          ? "data/expanded/" + source + "/" + id + ".json.gz"
+          : old?.local;
       combined.set(key, {
         id,
         formula,
@@ -67,6 +73,7 @@ export function mergeExpanded(results) {
         minimum,
         original,
         status,
+        local,
         url: file
           ? root +
             (/^[a-f0-9]{40}$/.test(index.revision) ? index.revision : branch) +
@@ -90,6 +97,7 @@ export async function readExpanded(read, bundled = false) {
           signal: AbortSignal.timeout?.(20000),
         },
       );
+      if (!bundled) delete index.local;
       return [source, branch, index];
     }),
   );
