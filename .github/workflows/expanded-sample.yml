@@ -1,0 +1,36 @@
+name: Check MP40 archive layout and force constants
+on:
+  push:
+    branches: [phonon-data-probe]
+    paths: ['.github/workflows/expanded-sample.yml']
+permissions:
+  contents: read
+jobs:
+  sample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 -u - <<'PY'
+          from scripts.expanded_data import *
+          from concurrent.futures import ThreadPoolExecutor
+          def check(pair):
+              name=pair[0]
+              p=Path(name)
+              res=subprocess.run(["curl","-sSL","--max-time","85","--range","0-4194303","--max-filesize","8000000","-w","%{http_code} %{size_download} %{speed_download}","-o",name,SCI+name],capture_output=True,text=True)
+              print(name,res.returncode,res.stdout,res.stderr[:80],flush=True)
+              if not p.exists(): return
+              try:
+                  with tarfile.open(p,"r|gz") as t:
+                      for i,m in enumerate(t):
+                          if i>12:break
+                          if not m.isfile():continue
+                          line=t.extractfile(m).read()
+                          print(name,i,m.name,len(line),line[:120],flush=True)
+                          if m.name.endswith('.yaml'):
+                              print([x[:80] for x in line.splitlines() if x[:1].isalpha()][:50])
+                              break
+              except Exception as e:print(name,str(e)[:120])
+          with ThreadPoolExecutor(5) as pool: list(pool.map(check,[MP40_META]+MP40_SHARDS))
+          PY

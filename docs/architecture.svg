@@ -20,7 +20,7 @@
 <g>
  <rect class="box" x="35" y="142" width="220" height="119" rx="12"/>
  <ellipse cx="59" cy="165" rx="11" ry="5" fill="#d9e6f6" stroke="#6c8eaf"/><path d="M48 165v15c0 7 22 7 22 0v-15M48 173c0 7 22 7 22 0" fill="none" stroke="#6c8eaf"/>
- <text class="h" x="80" y="173">Data library</text><text class="s" x="52" y="205">Phonix · PhononDB</text><text class="s" x="52" y="228">Materials Project</text>
+ <text class="h" x="80" y="173">Data library</text><text class="s" x="52" y="199">DFT: Phonix · PhononDB</text><text class="s" x="52" y="220">MP DFPT · Harmonic v1.1</text><text class="s" x="52" y="241">MLP: PhononBench-MP40</text>
  <rect class="box" x="35" y="277" width="220" height="108" rx="12"/>
  <path d="M50 295h15l8 8v19H50Z M65 295v8h8" fill="none" stroke="#6188ab" stroke-width="2"/>
  <text class="h" x="80" y="309">Import</text><text class="s" x="52" y="340">Phonopy · VASP · QE</text><text class="s" x="52" y="361">User calculation files</text>

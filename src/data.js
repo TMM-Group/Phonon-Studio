@@ -204,6 +204,48 @@ export async function parseJson(
   progress = () => {},
   phasedMasses = null,
 ) {
+  if (j.expandedBands) {
+    const { q, segments, labels, frequencyTHz, x } = j.expandedBands;
+    const { types, pos, lattice } = j.cell;
+    const nb = types.length * 3;
+    check(
+      Array.isArray(frequencyTHz) &&
+        frequencyTHz.length === q.length &&
+        frequencyTHz.every((r) => r.length === nb),
+      "Invalid expanded band dimensions.",
+    );
+    let start = 0;
+    const seg = segments.map((n) => {
+      const end = start + n;
+      const pair = [start, end];
+      start = end;
+      return pair;
+    });
+    return fromBuffer(
+      finish({
+        q,
+        seg,
+        labels: labels?.length
+          ? labels
+          : seg.flatMap(([a, b]) =>
+              [a, b - 1].map((i) => [
+                i,
+                q[i].every((v) => Math.abs(v - Math.round(v)) < 1e-7)
+                  ? "Γ"
+                  : "(" + q[i].map((v) => Number(v.toFixed(3))).join(",") + ")",
+              ]),
+            ),
+        types,
+        pos,
+        lattice,
+        nb,
+        x,
+        freq: Float64Array.from(frequencyTHz.flat()),
+        vectors: false,
+      }),
+      null,
+    );
+  }
   if (j.archiveBands) {
     const { x, frequencies, labels } = j.archiveBands;
     const nb = frequencies[0].length;
