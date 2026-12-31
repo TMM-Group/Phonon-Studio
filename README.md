@@ -1,8 +1,10 @@
 # Phonon Studio
 
-[![Phonon Studio functional architecture](docs/architecture.svg)](https://tmm-group.github.io/Phonon-Studio/)
+[![GaAs dispersion and crystal motion in Phonon Studio](docs/architecture.svg)](https://tmm-group.github.io/Phonon-Studio/?example=gaas-gamma)
 
-[Open the visualizer](https://tmm-group.github.io/Phonon-Studio/) · [Releases](https://github.com/TMM-Group/Phonon-Studio/releases) · [Import a calculation](#input-formats) · [Predict phonons](#predict-from-a-structure) · [License](#license) · [Acknowledgments](#acknowledgments) · [Data and citations](DATA.md)
+*[GaAs, mp-2534](https://phonix-db.org/ver2026.03.28.1/data_0002001-0003000/mp-2534.html) · [The highlighted Γ mode (8.08 THz)](https://tmm-group.github.io/Phonon-Studio/?example=gaas-gamma) moves Ga and As in opposite directions. Redrawn from [Phonix, M. Ohnishi et al.](https://doi.org/10.1038/s41524-026-02033-w) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).*
+
+[Open the visualizer](https://tmm-group.github.io/Phonon-Studio/) · [Releases](https://github.com/TMM-Group/Phonon-Studio/releases) · [Import a calculation](#input-formats) · [Predict phonons](#predict-from-a-structure) · [License](#license) · [Sources & Credits](https://tmm-group.github.io/Phonon-Studio/#sources) · [Data and citations](DATA.md)
 
 Inspired by Henrique Miranda’s [Phononwebsite](https://github.com/henriquemiranda/phononwebsite), Phonon Studio was developed with the assistance of AI tools to connect phonon dispersion curves with atomic motion. Select a branch and a q point to see how atoms vibrate when eigenvectors are available. You can also search public calculations, explore large supercells and prepare figures for publication.
 
@@ -219,6 +221,8 @@ Third-party code, fonts, datasets and model weights remain subject to their own 
 
 ## Acknowledgments
 
+Search [Sources & Credits](https://tmm-group.github.io/Phonon-Studio/#sources) by author, dataset, library or DOI. Each entry explains where Studio uses the resource and links to the original work. For a specific calculation, open **Docs** in the viewer to check its source and method.
+
 We thank Henrique Miranda and the [Phononwebsite](https://henriquemiranda.github.io/phononwebsite/phonon.html) contributors for the original interactive phonon viewer, the numerical routines and the converted data that helped make Phonon Studio possible. We also thank the researchers and maintainers of the databases, models and software below.
 
 When publishing a figure or calculation, cite the original record, the method and the particular model version you used. Describe any transformations applied to the data. [DATA.md](DATA.md) records version differences, attribution requirements and known limitations. Software licenses and data rights are separate.
@@ -290,3 +294,10 @@ The [example generator](scripts/examples.py) uses the three potentials below to 
 
 - [Node.js](https://github.com/nodejs/node/blob/main/LICENSE) (MIT with separate dependency notices) and the [npm CLI](https://github.com/npm/cli) (Artistic-2.0) run the build. [Vite](https://github.com/vitejs/vite), its [React plugin](https://github.com/vitejs/vite-plugin-react) (`@vitejs/plugin-react`) and [Prettier](https://github.com/prettier/prettier) use MIT. [Playwright](https://github.com/microsoft/playwright) (`@playwright/test`, Apache-2.0) runs browser tests.
 - [GitHub Actions](.github/workflows) builds the data and publishes the viewer on [GitHub Pages](https://pages.github.com/). See the [package lock](package-lock.json) for resolved versions and the [published package notices](https://tmm-group.github.io/Phonon-Studio/licenses.txt) for license texts.
+
+## Contact
+
+**Tang Materials Modeling Group**  
+Beijing Institute of Technology
+
+[gtang@bit.edu.cn](mailto:gtang@bit.edu.cn) · [TMM Group website](https://tmm-group.github.io/) · [Phonon Studio on GitHub](https://github.com/TMM-Group/Phonon-Studio) · [Ferroelectric Atlas on GitHub](https://github.com/TMM-Group/Ferroelectric-Atlas)

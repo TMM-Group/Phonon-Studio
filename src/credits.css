@@ -1,0 +1,404 @@
+.creditsPage {
+  max-width: 1420px;
+  padding: 0 clamp(18px, 4.5vw, 68px) 68px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+  scroll-margin-top: 130px;
+}
+.creditsPage p,
+.creditsPage h2,
+.creditsPage h3 {
+  margin: 0;
+}
+.creditsPage h1:focus,
+.creditHeading:focus {
+  outline: none;
+}
+.creditsPage h1:focus-visible,
+.creditHeading:focus-visible {
+  text-decoration: underline var(--mint) 2px;
+  text-underline-offset: 5px;
+}
+.creditsHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 32px;
+  padding: clamp(32px, 4vw, 55px) 0 30px;
+  margin-bottom: 34px;
+  border-bottom: 1px solid var(--border);
+}
+.creditsHead h1 {
+  font-size: clamp(30px, 3vw, 42px);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.045em;
+}
+.creditsHead p {
+  margin-top: 11px;
+  color: var(--muted);
+  font-size: 15px;
+}
+.creditSearch {
+  flex: 0 0 clamp(315px, 27vw, 380px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding-inline: 14px 7px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--muted);
+  background: var(--surface);
+}
+.creditSearch:focus-within {
+  border-color: var(--mint);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mint) 14%, transparent);
+}
+.creditSearch input {
+  outline: none;
+  border: none;
+  min-width: 0;
+  flex: 1;
+  padding: 0;
+  background: none;
+  font-size: 14px;
+  color: var(--text);
+}
+.creditSearch input::placeholder {
+  color: var(--muted);
+}
+.creditSearch input::-webkit-search-cancel-button {
+  appearance: none;
+}
+.creditLayout {
+  display: grid;
+  grid-template-columns: clamp(205px, 18vw, 238px) minmax(0, 1fr);
+  gap: clamp(30px, 4.4vw, 64px);
+  align-items: start;
+}
+.creditRail {
+  position: sticky;
+  top: 24px;
+}
+.creditRail nav {
+  grid-area: auto;
+  display: grid;
+  align-content: start;
+  gap: 5px;
+}
+.creditRail nav a {
+  display: flex;
+  gap: 11px;
+  justify-content: flex-start;
+  font-size: 14px;
+  line-height: 1.32;
+  font-weight: 550;
+  color: var(--sub);
+  padding: 12px;
+  border-radius: 8px;
+}
+.creditRail nav a span {
+  margin-left: auto;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.creditRail nav a:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.creditRail nav a[aria-current] {
+  color: var(--mint);
+  background: var(--weak);
+}
+.creditRail nav a[aria-current] span {
+  color: inherit;
+}
+.creditReuse {
+  margin-top: 24px;
+  border-top: 1px solid var(--thin);
+  padding: 21px 12px 0;
+}
+.creditReuse h3 {
+  font-size: 15px;
+  font-weight: 620;
+}
+.creditReuse p {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 9px 0 13px;
+}
+.creditMatches:not(:empty) {
+  color: var(--mint);
+  margin-bottom: 18px;
+  font-size: 14px;
+}
+.creditSection + .creditSection {
+  margin-top: 42px;
+}
+.creditHeadingRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.creditHeading {
+  scroll-margin-top: 24px;
+  font-size: clamp(21px, 2vw, 25px);
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -0.03em;
+}
+.creditHeadingRow > a,
+.creditSearch button,
+.creditCitation button {
+  align-self: start;
+  flex-shrink: 0;
+  height: 30px;
+  width: 30px;
+  border-radius: 6px;
+  color: var(--muted);
+}
+.creditSearch button {
+  align-self: center;
+}
+.creditHeadingRow > a:hover,
+.creditSearch button:hover,
+.creditCitation button:hover {
+  background: var(--hover);
+  color: var(--mint);
+}
+.creditSearch button svg,
+.creditCitation button svg {
+  height: 16px;
+  width: 16px;
+}
+.creditsPage .creditIntro {
+  margin-top: 7px;
+  max-width: 95ch;
+  color: var(--muted);
+}
+.creditEntries,
+.creditContact {
+  margin-top: 18px;
+  border-radius: 13px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  padding-inline: clamp(18px, 2vw, 28px);
+}
+.creditEntry {
+  display: grid;
+  grid-template-columns: minmax(150px, 24%) minmax(0, 1fr);
+  align-items: start;
+  padding-block: 22px;
+  gap: clamp(18px, 2vw, 30px);
+}
+.creditEntry + .creditEntry {
+  border-top: 1px solid var(--thin);
+}
+.creditName {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px 9px;
+}
+.creditName h3,
+.creditContact strong {
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.37;
+  letter-spacing: -0.015em;
+}
+.creditName .methodTag.mlp {
+  color: var(--note);
+}
+.creditLicense {
+  width: 100%;
+  font-size: 12px;
+  line-height: 1.53;
+  color: var(--muted);
+}
+.creditCitation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 9px;
+  margin-top: 11px;
+  padding-left: 12px;
+  border-left: 2px solid var(--line);
+}
+.creditCitation p,
+.creditCitation span {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.creditCitation span:not(:empty) {
+  grid-column: 1 / -1;
+  color: var(--mint);
+}
+.creditLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px 18px;
+}
+.creditBody .creditLinks {
+  margin-top: 11px;
+}
+.creditLinks a,
+.creditContact address a {
+  justify-content: flex-start;
+  gap: 4px;
+  color: var(--mint);
+  font-size: 13px;
+  line-height: 1.55;
+  font-weight: 550;
+}
+.creditLinks a:hover,
+.creditContact address a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.creditContact {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px;
+  padding-block: 24px;
+}
+.creditContact address,
+.creditContact .creditLinks {
+  display: grid;
+  gap: 7px;
+  justify-items: start;
+}
+.creditContact address {
+  font-style: normal;
+  font-size: 14px;
+  color: var(--sub);
+}
+.creditContact strong {
+  color: var(--text);
+}
+.creditContact address a {
+  gap: 7px;
+  margin-top: 4px;
+  font-size: 14px;
+}
+@media (max-height: 580px) {
+  .creditRail {
+    position: static;
+  }
+}
+@media (max-width: 960px) {
+  .creditsPage {
+    padding-inline: clamp(16px, 3.5vw, 36px);
+  }
+  .creditsHead {
+    margin-bottom: 20px;
+    padding-bottom: 20px;
+  }
+  .creditLayout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+  .creditRail {
+    display: contents;
+  }
+  .creditRail nav {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .creditRail nav a {
+    padding: 10px;
+  }
+  .creditReuse {
+    grid-row: 3;
+    margin-top: 0;
+    padding: 20px 0 0;
+  }
+}
+@media (max-width: 700px) {
+  .creditsHead {
+    display: grid;
+    gap: 18px;
+    padding-top: 24px;
+    margin-bottom: 12px;
+    padding-bottom: 14px;
+  }
+  .creditsHead p {
+    margin-top: 7px;
+    font-size: 14px;
+  }
+  .creditRail nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .creditRail nav a {
+    font-size: 13px;
+    padding: 10px 8px;
+    gap: 7px;
+  }
+  .creditRail nav a span {
+    display: none;
+  }
+  .creditSection + .creditSection {
+    margin-top: 32px;
+  }
+  .creditEntries,
+  .creditContact {
+    padding-inline: 16px;
+    margin-top: 14px;
+  }
+  .creditEntry {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding-block: 18px;
+  }
+  .creditName {
+    gap: 5px 8px;
+  }
+  .creditLinks {
+    gap: 9px 16px;
+  }
+}
+.creditCitation textarea {
+  min-width: 0;
+  resize: vertical;
+  padding: 8px;
+  border: 1px solid var(--line);
+  background: var(--input);
+  color: var(--text);
+  border-radius: 5px;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.creditSwatches {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  margin: 12px 0;
+  padding: 0;
+}
+.creditSwatches li {
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  font-size: 12px;
+  color: var(--sub);
+}
+.creditSwatches svg {
+  width: 54px;
+  height: 28px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--input);
+}
+.creditBody .creditSampleLabel {
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--muted);
+}

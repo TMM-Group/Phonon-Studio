@@ -30,6 +30,7 @@ import {
   Waypoints,
   Move3D,
   BookOpen,
+  LibraryBig,
   Box,
   ChevronDown,
   ChevronLeft,
@@ -73,13 +74,14 @@ import {
   repo,
   credit,
   by,
-  px,
   pxUrl,
   originalRecord,
 } from "./catalog.js";
 import { Appearance, useAppearance } from "./Appearance.jsx";
 import Export from "./Export.jsx";
 
+const Credits = React.lazy(() => import("./Credits.jsx"));
+const creditsRoute = () => /^#sources(?:-|$)/.test(window.location.hash);
 const Spectroscopy = React.lazy(() => import("./Activity.jsx"));
 const Frozen = React.lazy(() => import("./Frozen.jsx"));
 function Icon({ label, children, ...rest }) {
@@ -170,11 +172,15 @@ function Modal({ title, close, children, wide }) {
     </dialog>
   );
 }
-function Header({ open, appearance, inert }) {
+function Header({ open, appearance, inert, credits }) {
+  const showViewer = () => {
+    open("");
+    if (credits) window.location.hash = "visualizer";
+  };
   return (
     <header inert={inert}>
       <div className="navwrap">
-        <button className="brand" onClick={() => open("")}>
+        <button className="brand" onClick={showViewer}>
           <svg width="45" height="33" viewBox="0 0 50 32" aria-hidden="true">
             <path
               d="M3 11C4 30 9 30 11 6 C13 33 20 33 25 12 C28 32 36 32 39 6 Q44 45 47 11"
@@ -194,8 +200,12 @@ function Header({ open, appearance, inert }) {
           </svg>
           Phonon Studio
         </button>
-        <nav>
-          <button className="active" onClick={() => open("")}>
+        <nav aria-label="Main">
+          <button
+            className={!credits ? "active" : undefined}
+            aria-current={!credits ? "page" : undefined}
+            onClick={showViewer}
+          >
             <Activity />
             Visualizer
           </button>
@@ -207,6 +217,17 @@ function Header({ open, appearance, inert }) {
             <Cpu />
             ML prediction
           </button>
+          <a
+            className={"creditsTab" + (credits ? " active" : "")}
+            href="#sources"
+            aria-label="Sources & Credits"
+            aria-current={credits ? "page" : undefined}
+          >
+            <LibraryBig size={20} aria-hidden="true" />
+            <span>
+              <span className="longTab">Sources &amp; </span>Credits
+            </span>
+          </a>
         </nav>
         <div className="links">
           <Appearance {...appearance} />
@@ -637,9 +658,9 @@ function Library({ load, open }) {
           without spectra. Phonix archive bands predate the Born charge
           correction. MP40 stability labels come from the MatterSim workflow.
         </p>
-        <button className="inline" onClick={() => open("Documentation")}>
+        <a className="inline" href="#sources-data" onClick={() => open("")}>
           Sources, licenses and attribution
-        </button>
+        </a>
       </details>
     </>
   );
@@ -685,7 +706,7 @@ function Import({ choose }) {
     </>
   );
 }
-function Docs({ m, s, api }) {
+function Docs({ m, s, api, close }) {
   return (
     <div className="docs">
       <h3>Explore a mode</h3>
@@ -759,6 +780,13 @@ function Docs({ m, s, api }) {
       </p>
       <h3>Sources and reuse</h3>
       <p>
+        <a href="#sources" onClick={close}>
+          Sources &amp; Credits
+        </a>{" "}
+        lists dataset citations, model versions, software, color palettes and
+        contact information.
+      </p>
+      <p>
         TMM Group and Phonon Studio contributors release the original code under
         the{" "}
         <a
@@ -770,57 +798,6 @@ function Docs({ m, s, api }) {
         </a>
         . Third-party software, fonts, data and model weights have separate
         terms.
-      </p>
-      <p>
-        <a href={px} target="_blank" rel="noreferrer">
-          Phonix v2026.03.28.1
-        </a>{" "}
-        · M. Ohnishi et al.,{" "}
-        <a href="https://doi.org/10.1038/s41524-026-02033-w">
-          npj Computational Materials (2026)
-        </a>
-        . <a href={by}>CC BY 4.0</a>. Band-only records and DOS previews use the{" "}
-        <a href="https://huggingface.co/datasets/phonix-db/phonix-full">
-          v2026.03.28 archive
-        </a>
-        , which predates the Born charge fix. The manifest was compacted,
-        matched to MP IDs and linked to the original material pages. The bundled
-        GaAs spectrum is a compressed copy, displayed with converted units.{" "}
-        {pxWarning}
-      </p>
-      <p>
-        <a href="https://doi.org/10.48505/nims.4197">PhononDB</a> · A. Togo,
-        NIMS. CC BY 4.0 where specified, check each original record. Includes
-        the{" "}
-        <a href="https://mdr.nims.go.jp/datasets/634c64a4-2849-47ae-9011-f53d1cf6bcac">
-          Si dataset
-        </a>
-        . Force constants converted by Phononwebsite, diagonalized here.
-      </p>
-      <p>
-        <a href="https://doi.org/10.1038/sdata.2018.65">
-          Materials Project DFPT
-        </a>{" "}
-        · G. Petretto et al. (2018), LBNL. Selected data fetched from AWS Open
-        Data under{" "}
-        <a href="https://materialsproject.org/about/terms">MP terms</a>. Verify
-        batch terms, including <a href={by}>CC BY 4.0</a> where applicable.
-        Contact MP about acknowledgements before repackaging and publicly
-        redistributing its data.
-      </p>
-      <p>
-        <a href={expandedSources.MPH.url}>Materials Project Phonon v1.1</a> ·
-        DFT harmonic bands (pheasy), 26,413 upstream compounds.{" "}
-        <a href={by}>CC BY 4.0</a>. The Setyawan–Curtarolo path is imported from
-        the source band YAML.
-      </p>
-      <p>
-        <a href={expandedSources.MP40.url}>PhononBench-MP40 V1</a> ·{" "}
-        <b>MLP (MatterSim-v1.0.0-5M)</b>, 46,899 completed records.{" "}
-        {expandedSources.MP40.citation} <a href={by}>CC BY 4.0</a>. Source
-        stability labels are separate from the derived path frequencies;
-        relaxation failures are excluded. Phonopy reconstructs bands from the
-        archived force constants; these are not new DFT calculations.
       </p>
       <p>
         Include the creator, source, license and changes in your publication. No
@@ -872,6 +849,7 @@ const defaults = {
 };
 function App() {
   const appearance = useAppearance();
+  const [credits, setCredits] = useState(creditsRoute);
   const [modal, open] = useState(""),
     [busy, setBusy] = useState("Loading GaAs…"),
     [error, setError] = useState(""),
@@ -898,6 +876,22 @@ function App() {
     }
     origin.button.focus({ preventScroll: true });
   }, [wide]);
+  useEffect(() => {
+    function navigate() {
+      const next = creditsRoute();
+      setCredits(next);
+      open("");
+      expand("");
+      if (!next || window.location.hash === "#sources") window.scrollTo(0, 0);
+    }
+    window.addEventListener("hashchange", navigate);
+    return () => window.removeEventListener("hashchange", navigate);
+  }, []);
+  useEffect(() => {
+    document.title = credits
+      ? "Sources & Credits · Phonon Studio"
+      : "Phonon Studio · TMM Group";
+  }, [credits]);
   const { m, s } = state;
   const symmetry = useSymmetry(m);
   const set = (k, v) =>
@@ -914,7 +908,7 @@ function App() {
     loading.current = null;
     setBusy("");
   };
-  const load = useCallback((source) => {
+  const load = useCallback((source, example = false) => {
     cancel(!!source.archiveId);
     open("");
     setError("");
@@ -945,6 +939,19 @@ function App() {
       // Preserve a direct, method-specific link for public expanded spectra.
       // Private imports and model inputs are never written to the URL.
       const url = new URL(window.location.href);
+      // The figure uses the second Γ, reached along K–Γ. The two Γ limits
+      // can have different longitudinal eigenvectors in polar materials.
+      const gamma =
+        example && m.vectors && m.nb === 6
+          ? m.q.findLastIndex((q) => q.every((x) => Math.abs(x) < 1e-8))
+          : -1;
+      if (gamma < 0 && url.searchParams.get("example") === "gaas-gamma")
+        url.searchParams.delete("example");
+      if (creditsRoute() && source.fromCredits) {
+        url.hash = "";
+        setCredits(false);
+        window.scrollTo(0, 0);
+      }
       if (expandedSources[source.source] && /^\d+$/.test(source.id)) {
         url.searchParams.set("source", source.source);
         url.searchParams.set("id", "mp-" + source.id);
@@ -959,6 +966,7 @@ function App() {
       change((prev) => ({
         ...defaults,
         scheme: prev.scheme,
+        vectors: gamma >= 0,
         reps:
           m.types.length <= 3
             ? [3, 3, 2]
@@ -966,7 +974,11 @@ function App() {
               ? [2, 2, 2]
               : [1, 1, 1],
       }));
-      select({ i: Math.floor(m.q.length * 0.16), b: Math.min(4, m.nb - 1) });
+      select(
+        gamma >= 0
+          ? { i: gamma, b: 5 }
+          : { i: Math.floor(m.q.length * 0.16), b: Math.min(4, m.nb - 1) },
+      );
     }
     if (archived) {
       readArchive(source.url).then(ready, (e) => {
@@ -1032,7 +1044,7 @@ function App() {
           setBusy("");
           setError(err.message || "Could not open this spectrum.");
         });
-    } else load(record(featured[0]));
+    } else load(record(featured[0]), params.get("example") === "gaas-gamma");
     return () => {
       transfer.current?.abort();
       loading.current?.terminate();
@@ -1041,10 +1053,10 @@ function App() {
     };
   }, [load]);
   useEffect(() => {
-    if (!m || navigator.connection?.saveData) return;
+    if (credits || !m || navigator.connection?.saveData) return;
     const timeout = setTimeout(() => loadCatalog().catch(() => {}), 650);
     return () => clearTimeout(timeout);
-  }, [!!m]);
+  }, [!!m, credits]);
   const { i, b } = selection;
   const currentVector = vector?.i === i && vector?.b === b ? vector : null;
   const analysisProps = {
@@ -1075,7 +1087,7 @@ function App() {
     });
   useEffect(() => {
     const handler = (e) => {
-      if (modal || !m || e.defaultPrevented) return;
+      if (credits || modal || !m || e.defaultPrevented) return;
       if (e.key === "Escape" && wide) {
         expand("");
         return;
@@ -1108,6 +1120,7 @@ function App() {
   };
   // Opening the library must not redraw an unchanged static supercell.
   const playing =
+    !credits &&
     !!m?.vectors &&
     p.play &&
     wide !== "plot" &&
@@ -1144,11 +1157,25 @@ function App() {
       {wide === key ? <Minimize /> : <Maximize />}
     </Icon>
   );
+  const loadFromDialog = credits
+    ? (source) => load({ ...source, fromCredits: true })
+    : load;
   const display = s?.formula && subscript(s.formula);
   return (
     <>
-      <Header open={open} appearance={appearance} inert={!!wide} />
+      <Header
+        open={open}
+        appearance={appearance}
+        inert={!!wide}
+        credits={credits}
+      />
+      {credits && (
+        <React.Suspense fallback={<main role="status">Loading sources…</main>}>
+          <Credits />
+        </React.Suspense>
+      )}
       <main
+        hidden={credits}
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();
@@ -1541,14 +1568,14 @@ function App() {
               )}
             </div>
             <footer inert={!!wide}>
-              <button onClick={() => open("Documentation")}>
+              <a href="#sources-data">
                 <Info size={15} />
                 {s.source === "ML" ? s.title : sources[s.source]}
                 {s.source === "PX"
                   ? " · Ohnishi et al. (2026) · CC BY 4.0"
                   : ""}{" "}
-                · Sources &amp; licenses
-              </button>
+                · Sources &amp; Credits
+              </a>
               <span>
                 {m.q.length} q points · {m.nb} branches
                 {!disabled
@@ -1587,7 +1614,9 @@ function App() {
             "Frozen phonon",
           ].includes(modal)}
         >
-          {modal === "Data library" && <Library load={load} open={open} />}
+          {modal === "Data library" && (
+            <Library load={loadFromDialog} open={open} />
+          )}
           {m && (modal === "IR & Raman" || modal === "Frozen phonon") && (
             <React.Suspense fallback={<p role="status">Loading analysis…</p>}>
               {modal === "IR & Raman" ? (
@@ -1625,14 +1654,16 @@ function App() {
           {modal === "Import data" && <Import choose={choose} />}
           {modal === "ML prediction" && (
             <Models
-              load={load}
+              load={loadFromDialog}
               open={open}
               previous={s}
               Select={Select}
               Range={Range}
             />
           )}
-          {modal === "Documentation" && <Docs m={m} s={s} api={api} />}
+          {modal === "Documentation" && (
+            <Docs m={m} s={s} api={api} close={() => open("")} />
+          )}
           {modal === "Export" && (
             <Export
               {...{

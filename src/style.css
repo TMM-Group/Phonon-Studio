@@ -146,12 +146,14 @@ nav {
   gap: clamp(18px, 2.7vw, 55px);
 }
 nav button,
+.navwrap .creditsTab,
 .links button {
   color: var(--sub);
   font-size: 15px;
   font-weight: 500;
 }
-nav button {
+nav button,
+.navwrap .creditsTab {
   height: 100%;
   position: relative;
   gap: 10px;
@@ -1104,7 +1106,8 @@ small {
   .navwrap {
     gap: 25px;
   }
-  .navwrap nav button {
+  .navwrap nav button,
+  .navwrap .creditsTab {
     font-size: 14px;
     gap: 6px;
   }
@@ -1253,11 +1256,13 @@ small {
     justify-content: space-between;
     gap: 0;
   }
-  .navwrap nav button {
+  .navwrap nav button,
+  .navwrap .creditsTab {
     font-size: 12px;
     gap: 5px;
   }
-  nav button svg {
+  nav button svg,
+  .creditsTab svg {
     width: 15px;
     height: 15px;
   }
@@ -1474,7 +1479,8 @@ pre,
   .speed {
     gap: 2px;
   }
-  .navwrap nav button {
+  .navwrap nav button,
+  .navwrap .creditsTab {
     font-size: 11px;
   }
 }
@@ -1679,7 +1685,8 @@ pre,
   .brand svg {
     width: 28px;
   }
-  .navwrap nav button {
+  .navwrap nav button,
+  .navwrap .creditsTab {
     font-size: 11px;
   }
   .links {
@@ -2673,5 +2680,55 @@ dialog.wide {
   .recordline .rowSource .methodTag {
     font-size: 9.5px;
     padding: 0 3px;
+  }
+}
+
+/* Keep the primary navigation legible as the source catalog grows. */
+.navwrap nav > * {
+  white-space: nowrap;
+}
+.navwrap .brand {
+  white-space: nowrap;
+}
+.navwrap .creditsTab svg {
+  stroke-width: 1.85;
+}
+@media (min-width: 821px) and (max-width: 1260px) {
+  .navwrap {
+    column-gap: clamp(15px, 2.1vw, 26px);
+  }
+  .navwrap nav {
+    gap: clamp(13px, 1.6vw, 20px);
+  }
+  .navwrap nav > * {
+    gap: 6px;
+    font-size: 14px;
+  }
+  .navwrap .links {
+    gap: 14px;
+  }
+}
+@media (min-width: 821px) and (max-width: 990px) {
+  .navwrap .creditsTab .longTab {
+    display: none;
+  }
+}
+@media (min-width: 821px) and (max-width: 895px), (max-width: 520px) {
+  .navwrap nav svg {
+    display: none;
+  }
+}
+@media (max-width: 650px) {
+  .navwrap nav {
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .navwrap .creditsTab .longTab {
+    display: none;
+  }
+}
+@media (max-width: 365px) {
+  .navwrap nav > * {
+    font-size: 10.75px;
   }
 }
