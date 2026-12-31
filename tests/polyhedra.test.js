@@ -134,3 +134,37 @@ test("Open shells and excessive image searches return a reason and retain plain 
   assert.match(large.poly.warning, /4,000/);
   assert.equal(large.n, 4400);
 });
+
+test("Custom negative and cropped bounds retain coordination shells and exact species colors", () => {
+  const g = withPolyhedra(
+    geometry(
+      bto,
+      [1, 1, 1],
+      1.15,
+      {},
+      {
+        ranges: [
+          [-0.6, -0.4],
+          [0.4, 0.6],
+          [0.4, 0.6],
+        ],
+        scheme: "VESTA",
+      },
+    ),
+    bto,
+    "Ti",
+  );
+  assert.equal(g.n, 1);
+  assert.equal(g.poly.count, 1);
+  assert.equal(g.poly.fit.n, 7);
+  assert.equal(g.poly.faces.length, 32);
+  const o = g.poly.fit.atoms;
+  for (let i = 1; i < 7; i++)
+    assert.ok(
+      Math.abs(
+        Math.hypot(o[i * 7] - o[0], o[i * 7 + 1] - o[1], o[i * 7 + 2] - o[2]) -
+          2,
+      ) < 1e-6,
+    );
+  assert.deepEqual(g.poly.tint, g.paletteRGB[1]);
+});

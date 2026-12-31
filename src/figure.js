@@ -1,4 +1,5 @@
 import { fit, modes } from "./crystal.js";
+import { imageModes } from "./polyhedra.js";
 import { renderer } from "./render.js";
 
 const project = (axis, v, k) =>
@@ -9,10 +10,10 @@ const tau = 2 * Math.PI;
 // phase of zero can hide an entire mode with purely imaginary components.
 export function bestPhase(g, rot, mode) {
   if (!mode) return 0;
-  const u = modes(g, mode.vector, mode.q);
+  const u = imageModes(g, modes(g, mode.vector, mode.q), mode);
   let a = 0,
     b = 0;
-  for (let i = 0; i < g.n * 6; i += 6)
+  for (let i = 0; i < u.length; i += 6)
     for (let j = 0; j < 2; j++) {
       const x = project(rot[j], u, i),
         y = project(rot[j], u, i + 3);
@@ -64,16 +65,15 @@ export function createFigure(scene, width, options) {
   const visible = g.poly?.fit ?? g;
   const box = fit(visible, rot, width, height, p.cell);
   const useArrows = arrows && !!mode;
-  const u = useArrows ? modes(g, mode.vector, mode.q) : null;
+  const u = useArrows
+    ? imageModes(g, modes(g, mode.vector, mode.q), mode)
+    : null;
   // Fit every phase using the complex-vector norm bound. Keep an invariant
   // camera throughout the cycle, including atoms across cell boundaries.
   for (let i = 0; i < visible.n; i++) {
     const margin =
       amplitude +
-      Math.max(
-        visible.atoms[7 * i + 3] * size,
-        useArrows && i < g.n ? length : 0,
-      );
+      Math.max(visible.atoms[7 * i + 3] * size, useArrows ? length : 0);
     for (let j = 0; j < 2; j++) {
       const reach =
         Math.abs(project(rot[j], visible.atoms, 7 * i) - box[j + 1]) + margin;
@@ -114,18 +114,18 @@ export function createFigure(scene, width, options) {
     let paths = "",
       count = 0;
     if (u)
-      for (let i = 0; i < g.n; i++) {
+      for (let i = 0; i < visible.n; i++) {
         const shift = (a) =>
           c * project(a, u, i * 6) + s * project(a, u, i * 6 + 3);
         const vx = scale * shift(rot[0]),
           vy = -scale * shift(rot[1]);
         const x =
           width / 2 +
-          scale * (project(rot[0], g.atoms, i * 7) - cx) +
+          scale * (project(rot[0], visible.atoms, i * 7) - cx) +
           amplitude * vx;
         const y =
           height / 2 -
-          scale * (project(rot[1], g.atoms, i * 7) - cy) +
+          scale * (project(rot[1], visible.atoms, i * 7) - cy) +
           amplitude * vy;
         const d = arrowPath(x, y, length * vx, length * vy, scale * length);
         if (!d) continue;

@@ -347,7 +347,6 @@ h2 {
 .viewport {
   background:
     radial-gradient(ellipse at center, var(--gradient), transparent 73%),
-    radial-gradient(var(--dots) 0.78px, transparent 1px) 50% 50%/16px 16px,
     var(--stage);
   isolation: isolate;
 }
@@ -2364,4 +2363,41 @@ dialog.wide {
   .modePreview canvas {
     max-height: 174px;
   }
+}
+
+/* Display-specific controls are kept together in Structure settings. */
+.cellLine .brief {
+  display: grid;
+  gap: 3px;
+}
+.cellAngles {
+  font-size: 0.92em;
+  color: var(--muted);
+}
+.boundarySettings {
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  padding: 13px 0;
+  margin: 15px 0;
+}
+.boundaryGrid {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+}
+.boundaryGrid input {
+  min-width: 0;
+  width: 100%;
+}
+.boundaryCheck {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+}
+.boundaryActions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
 }

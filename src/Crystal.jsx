@@ -1,5 +1,5 @@
 import React, { useRef, useEffect, useMemo } from "react";
-import { countAtoms, geometry, camera, fit, palette } from "./crystal.js";
+import { geometry, camera, fit } from "./crystal.js";
 import { bondLimit } from "./bonds.js";
 import { withPolyhedra } from "./polyhedra.js";
 import { renderer } from "./render.js";
@@ -12,12 +12,13 @@ export function useCrystalGeometry(m, p) {
     m?.types.length &&
     p.bonds &&
     p.style === "Ball and stick" &&
-    countAtoms(m, p.reps) <= bondLimit
+    p.displayAtoms <= bondLimit
       ? p.cutoff
       : 0;
   const base = useMemo(
-    () => (m?.types.length ? geometry(m, p.reps, cutoff, p.bondRules) : null),
-    [m, p.reps, cutoff, p.bondRules],
+    () =>
+      m?.types.length ? geometry(m, p.reps, cutoff, p.bondRules, p) : null,
+    [m, p.reps, cutoff, p.bondRules, p.scheme, p.ranges, p.closed],
   );
   return useMemo(
     () =>
@@ -223,6 +224,8 @@ export default function Crystal({ m, g, vector: mode, p, api }) {
       <canvas
         ref={canvas}
         className="scene"
+        data-atoms={g.n}
+        data-color-scheme={p.scheme}
         data-bonds={
           p.bonds && p.style === "Ball and stick"
             ? (g.poly?.fit ?? g).bonds.length / 2
@@ -232,9 +235,9 @@ export default function Crystal({ m, g, vector: mode, p, api }) {
       />
       <canvas ref={axis} className="axis" width="160" height="160" />
       <div className="species">
-        {g.types.map((t, i) => (
+        {g.types.map((t) => (
           <span key={t}>
-            <i style={{ "--element": palette[i % palette.length] }} />
+            <i style={{ "--element": g.colors[t] }} />
             {t}
           </span>
         ))}

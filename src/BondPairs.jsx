@@ -113,7 +113,13 @@ export default function BondPairs({ g, p, change, close, Range }) {
         <span>
           {selected} of {pairs.length} pairs enabled
         </span>
-        <span>{shell ? g.poly.center + " polyhedra" : g.reps.join(" × ")}</span>
+        <span>
+          {shell
+            ? g.poly.center + " polyhedra"
+            : g.explicit
+              ? "Custom boundary"
+              : g.reps.join(" × ")}
+        </span>
       </div>
       <p>
         {shell

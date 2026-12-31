@@ -74,7 +74,14 @@ export function CellLine({ m, result, open, catalog }) {
           </span>
         )}
       </span>
-      <span className="brief">{conciseCell(val)}</span>
+      <span className="brief">
+        <span>{conciseCell(val)}</span>
+        <span className="cellAngles">
+          {val.angles
+            .map((v, i) => "αβγ"[i] + " " + Number(v.toFixed(3)) + "°")
+            .join(" · ")}
+        </span>
+      </span>
       <ChevronRight size={15} />
     </button>
   );

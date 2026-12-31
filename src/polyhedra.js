@@ -194,7 +194,13 @@ export function withPolyhedra(g, m, selected, ratio = 1.18, overrides = {}) {
     return unavailable(
       "No closed shell of 4–16 neighbors. Change the center or shell range.",
     );
-  const count = (shells.length * g.n) / g.sites;
+  const shellMap = new Map(shells.map((s) => [s.origin, s]));
+  const count = g.explicit
+    ? Array.from({ length: g.n }, (_, i) =>
+        shellMap.has(g.explicit[i * 4 + 3]),
+      ).filter(Boolean).length
+    : (shells.length * g.n) / g.sites;
+  if (!count) return unavailable("No selected centers in the display range.");
   if (count > 2000) return unavailable("Over 2,000 polyhedra. Reduce repeats.");
   const table = bondTable(m.types, g.types, 1, overrides, true);
   if (!table) return unavailable(speciesWarning);
@@ -206,35 +212,53 @@ export function withPolyhedra(g, m, selected, ratio = 1.18, overrides = {}) {
     sticks = [],
     drawn = new Set();
   const [nx, ny, nz] = g.reps;
+  const core = new Map();
+  if (g.explicit)
+    for (let i = 0; i < g.n; i++) {
+      const [a, b, c, site] = g.explicit.subarray(i * 4, i * 4 + 4);
+      core.set([site, a, b, c].join(), i);
+    }
   function imageIndex(site, a, b, c) {
-    if (a >= 0 && b >= 0 && c >= 0 && a < nx && b < ny && c < nz)
-      return site + g.sites * ((a * ny + b) * nz + c);
     const key = [site, a, b, c].join();
+    if (core.has(key)) return core.get(key);
+    if (!g.explicit && a >= 0 && b >= 0 && c >= 0 && a < nx && b < ny && c < nz)
+      return site + g.sites * ((a * ny + b) * nz + c);
     if (images.has(key)) return images.get(key);
     const index = g.n + images.size;
     images.set(key, index);
-    const offset = cart([a, b, c], l),
-      k = 7 * site;
-    for (let i = 0; i < 3; i++) extra.push(g.atoms[k + i] + offset[i]);
-    extra.push(g.atoms[k + 3] * 0.78, ...g.atoms.subarray(k + 4, k + 7));
+    const pos = cart(
+      m.pos[site].map((x, k) => x + [a, b, c][k]),
+      l,
+    );
+    for (let i = 0; i < 3; i++) extra.push(pos[i] - g.center[i]);
+    extra.push(g.radii[site] * 0.78, ...g.paletteRGB[site]);
     shifts.push(a, b, c, site);
     return index;
   }
-  for (let i = 0; i < g.cells.length; i += 3) {
-    for (const { neighbors, triangles, origin, vertices } of shells) {
-      const source = origin + g.sites * (i / 3);
+  for (let source = 0; source < g.n; source++) {
+    const origin = g.explicit ? g.explicit[4 * source + 3] : source % g.sites;
+    const shell = shellMap.get(origin);
+    if (!shell) continue;
+    const translation = g.explicit
+      ? g.explicit.subarray(4 * source, 4 * source + 3)
+      : g.cells.subarray(
+          3 * Math.floor(source / g.sites),
+          3 * Math.floor(source / g.sites) + 3,
+        );
+    const { neighbors, triangles, vertices } = shell;
+    {
       const ids = [];
       for (const vertex of vertices) {
         const { site, shift } = neighbors[vertex];
         const id = imageIndex(
           site,
-          g.cells[i] + shift[0],
-          g.cells[i + 1] + shift[1],
-          g.cells[i + 2] + shift[2],
+          translation[0] + shift[0],
+          translation[1] + shift[1],
+          translation[2] + shift[2],
         );
         ids[vertex] = id;
         // A center may itself be a neighbor of another center.
-        const key = Math.max(source, id) * g.n + Math.min(source, id);
+        const key = [Math.min(source, id), Math.max(source, id)].join();
         if (!drawn.has(key)) {
           drawn.add(key);
           // Only filter the spokes. A hidden bond must not open a face or
@@ -251,7 +275,7 @@ export function withPolyhedra(g, m, selected, ratio = 1.18, overrides = {}) {
   const atoms = new Float32Array(g.atoms.length + extra.length);
   atoms.set(g.atoms);
   atoms.set(extra, g.atoms.length);
-  const paletteStart = sites[0] * 7 + 4;
+
   return {
     ...g,
     poly: {
@@ -261,7 +285,7 @@ export function withPolyhedra(g, m, selected, ratio = 1.18, overrides = {}) {
         sites.length === shells.length
           ? ""
           : "Only closed shells of 4–16 neighbors are shown.",
-      tint: g.atoms.subarray(paletteStart, paletteStart + 3),
+      tint: g.paletteRGB[sites[0]],
       fit: {
         atoms,
         n: g.n + images.size,

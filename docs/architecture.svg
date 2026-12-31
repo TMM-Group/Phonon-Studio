@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="590" viewBox="0 0 1200 590" role="img" aria-labelledby="title desc">
+<title id="title">Phonon Studio functional architecture</title>
+<desc id="desc">Public phonon databases, local calculations and machine-learning predictions flow into the browser-based phonon workspace, where interactive crystal structures and dispersion curves support symmetry analysis, frozen phonon scans and publication exports.</desc>
+<defs>
+ <linearGradient id="header" x2="1" y2="0"><stop stop-color="#263458"/><stop offset="1" stop-color="#354c73"/></linearGradient>
+ <linearGradient id="atom" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#c7f2e6"/><stop offset=".35" stop-color="#4ab8a7"/><stop offset="1" stop-color="#12695e"/></linearGradient>
+ <linearGradient id="atom2" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#dfd2fb"/><stop offset=".4" stop-color="#a48add"/><stop offset="1" stop-color="#6553a7"/></linearGradient>
+ <marker id="arrow" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#8195ac"/></marker>
+ <style>text{font-family:Arial,Helvetica,sans-serif;fill:#233653} .h{font-size:20px;font-weight:700}.s{font-size:15px;fill:#54708a}.tag{font-size:13px;font-weight:700;letter-spacing:1.6px;fill:#5b7791}.box{fill:#fff;stroke:#dbe4ef;stroke-width:1.5}.line{stroke:#8195ac;stroke-width:2;fill:none;marker-end:url(#arrow)}.axis{stroke:#8ea3ba;stroke-width:1.2;fill:none}</style>
+</defs>
+<rect x="0" y="0" width="1200" height="590" rx="22" fill="#f5f8fc"/>
+<rect x="18" y="18" width="1164" height="80" rx="15" fill="url(#header)"/>
+<text x="45" y="53" font-family="Arial,Helvetica,sans-serif" font-size="30" font-weight="700" style="fill:#fff">Phonon Studio</text>
+<text x="45" y="78" font-family="Arial,Helvetica,sans-serif" font-size="16" style="fill:#dbe6f5">From phonon data to physically interpretable motion and publication-ready figures</text>
+<text x="1153" y="52" text-anchor="end" font-size="15" font-weight="700" style="fill:#c8f3e6">OPEN SOURCE</text>
+<text x="1153" y="76" text-anchor="end" font-size="14" style="fill:#dbe6f5">Browser-based research tool</text>
+<text class="tag" x="36" y="125">INPUTS</text>
+<text class="tag" x="305" y="125">INTERACTIVE WORKSPACE</text>
+<text class="tag" x="884" y="125">ANALYSIS &amp; OUTPUT</text>
+<g>
+ <rect class="box" x="35" y="142" width="220" height="119" rx="12"/>
+ <ellipse cx="59" cy="165" rx="11" ry="5" fill="#d9e6f6" stroke="#6c8eaf"/><path d="M48 165v15c0 7 22 7 22 0v-15M48 173c0 7 22 7 22 0" fill="none" stroke="#6c8eaf"/>
+ <text class="h" x="80" y="173">Data library</text><text class="s" x="52" y="205">Phonix · PhononDB</text><text class="s" x="52" y="228">Materials Project</text>
+ <rect class="box" x="35" y="277" width="220" height="108" rx="12"/>
+ <path d="M50 295h15l8 8v19H50Z M65 295v8h8" fill="none" stroke="#6188ab" stroke-width="2"/>
+ <text class="h" x="80" y="309">Import</text><text class="s" x="52" y="340">Phonopy · VASP · QE</text><text class="s" x="52" y="361">User calculation files</text>
+ <rect class="box" x="35" y="401" width="220" height="119" rx="12"/>
+ <g stroke="#6388ab" stroke-width="1.5" fill="none"><path d="M49 429l17-8 8 16-17 8zM49 429l25 8M66 421l-9 24"/><g fill="#b8d0e8"><circle cx="49" cy="429" r="4"/><circle cx="66" cy="421" r="4"/><circle cx="74" cy="437" r="4"/><circle cx="57" cy="445" r="4"/></g></g>
+ <text class="h" x="80" y="436">ML potentials</text><text class="s" x="52" y="469">CHGNet · MACE</text><text class="s" x="52" y="492">NEP89</text>
+</g>
+<path class="line" d="M255 201H275Q284 201 284 211V289H300"/><path class="line" d="M255 331H300"/><path class="line" d="M255 458H275Q284 458 284 448V373H300"/>
+<rect class="box" x="300" y="142" width="548" height="378" rx="14"/>
+<rect x="320" y="162" width="508" height="34" rx="7" fill="#e9eff8"/><text x="335" y="184" class="s" font-weight="700">Select material · q point · phonon branch</text>
+<rect x="320" y="210" width="247" height="255" rx="9" fill="#f8fafc" stroke="#d9e3f0"/>
+<rect x="581" y="210" width="247" height="255" rx="9" fill="#f8fafc" stroke="#d9e3f0"/>
+<text x="335" y="238" class="h">Crystal dynamics</text><text x="596" y="238" class="h">Phonon dispersion</text>
+<g stroke="#9ebacb" stroke-width="1.7" fill="none"><path d="M354 310L438 268 526 310 442 355Z M354 310V395L442 433V355 M442 433L526 395V310"/><path d="M438 268V351L354 395M438 351L526 395" stroke-dasharray="5 5"/></g>
+<g stroke="#a0adbb" stroke-width="7" stroke-linecap="round" fill="none"><path d="M393 317L438 351 483 322M438 351L444 400M438 351L438 288"/></g>
+<g stroke="#1b746b" stroke-width="1"><circle cx="438" cy="351" r="22" fill="url(#atom)"/><circle cx="393" cy="317" r="13" fill="url(#atom2)" stroke="#7762b2"/><circle cx="483" cy="322" r="13" fill="url(#atom2)" stroke="#7762b2"/><circle cx="444" cy="400" r="13" fill="url(#atom2)" stroke="#7762b2"/><circle cx="438" cy="288" r="13" fill="url(#atom2)" stroke="#7762b2"/></g>
+<path d="M438 351l37-36" stroke="#d88645" stroke-width="4" marker-end="url(#arrow)"/>
+<text x="443" y="450" class="s" text-anchor="middle">Atoms · bonds · polyhedra</text>
+<path class="axis" d="M608 264V420H805 M608 389H805" stroke-dasharray="0"/>
+<path d="M608 407C627 388 640 363 653 359S678 382 705 407 739 369 754 357 788 400 805 407M608 407C628 397 635 387 653 386S681 399 705 407 741 392 754 386 780 398 805 407M608 318C635 309 640 333 653 332S687 309 705 322 734 350 754 332 788 302 805 314M608 286C630 275 642 294 653 290S686 270 705 281 730 302 754 293 787 272 805 287" fill="none" stroke="#597cb9" stroke-width="2.1"/>
+<path d="M608 377C625 371 642 345 653 345S684 358 705 376 740 355 754 345 787 375 805 377" stroke="#9976d2" fill="none" stroke-width="3"/>
+<path d="M705 257V420" stroke="#b4c1d1" stroke-dasharray="4 4"/><circle cx="705" cy="376" r="5" fill="#9976d2" stroke="#fff" stroke-width="2"/>
+<g font-size="13" fill="#6e8199"><text x="608" y="438">Γ</text><text x="649" y="438">X</text><text x="701" y="438">Γ</text><text x="750" y="438">L</text><text x="800" y="438">Γ</text></g>
+<text x="704" y="455" font-size="13" text-anchor="middle" style="fill:#54708a">Schematic frequency curves</text>
+<rect x="320" y="479" width="508" height="25" rx="6" fill="#edf5f3"/><text x="574" y="496" font-size="13" font-weight="700" text-anchor="middle" style="fill:#337769">Synchronized motion when eigenvectors are available</text>
+<path class="line" d="M848 201H880"/><path class="line" d="M848 331H880"/><path class="line" d="M848 459H880"/>
+<g>
+ <rect class="box" x="880" y="142" width="285" height="119" rx="12"/>
+ <text class="h" x="900" y="171">Γ-point symmetry</text><text class="s" x="900" y="199">Irreducible representations</text><text class="s" x="900" y="223">IR · Raman · Hyper-Raman</text>
+ <rect class="box" x="880" y="277" width="285" height="108" rx="12"/>
+ <text class="h" x="900" y="306">Frozen phonons</text><text class="s" x="900" y="333">Mode-distorted CIF / POSCAR</text><text class="s" x="900" y="357">NEP89 energy scans / DFT</text>
+ <rect class="box" x="880" y="401" width="285" height="119" rx="12"/>
+ <text class="h" x="900" y="430">Publication figures</text><text class="s" x="900" y="458">SVG · PDF · high-res PNG</text><text class="s" x="900" y="482">Displacement arrows · GIF</text>
+</g>
+<path d="M35 543H1165" stroke="#d9e2ed"/><text x="35" y="566" class="s">Interactive exploration • Symmetry-aware analysis • Reproducible scientific workflows</text>
+<text x="1165" y="566" class="s" text-anchor="end">tmm-group.github.io/Phonon-Studio/</text>
+</svg>

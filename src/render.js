@@ -186,7 +186,7 @@ export function renderer(canvas) {
       const rebuild = g !== last;
       if (rebuild) {
         gl.uniform1i(U.atomCount, visible.n);
-        gl.uniform1i(U.imageStart, g.n);
+        gl.uniform1i(U.imageStart, g.explicit ? 0 : g.n);
         gl.uniform1i(U.siteCount, g.sites);
         gl.uniform2i(U.repeats, g.reps[1], g.reps[2]);
         gl.bindBuffer(gl.ARRAY_BUFFER, edges);
@@ -218,7 +218,8 @@ export function renderer(canvas) {
           const base = scratch.length / 4;
           gl.uniform1i(U.atomBase, base);
           const imageBase = base + visible.n * 2 + visible.bonds.length / 2;
-          const faceBase = imageBase + (visible.n - g.n);
+          const faceBase =
+            imageBase + (g.explicit ? visible.n : visible.n - g.n);
           const count = faceBase + (g.poly?.faces?.length ?? 0) / 4;
           const buffer = new Float32Array(Math.ceil(count / 1024) * 4096);
           buffer.set(scratch);
@@ -232,11 +233,12 @@ export function renderer(canvas) {
             buffer[k] = visible.bonds[i];
             buffer[k + 1] = visible.bonds[i + 1];
           }
+          gl.uniform1i(U.imageBase, imageBase);
+          if (g.explicit) buffer.set(g.explicit, imageBase * 4);
           if (g.poly?.count) {
-            gl.uniform1i(U.imageBase, imageBase);
             gl.uniform1i(U.faceBase, faceBase);
             gl.uniform3fv(U.tint, g.poly.tint);
-            buffer.set(g.poly.shifts, imageBase * 4);
+            buffer.set(g.poly.shifts, (imageBase + (g.explicit ? g.n : 0)) * 4);
             buffer.set(g.poly.faces, faceBase * 4);
           }
           gl.texImage2D(

@@ -60,6 +60,9 @@ import BondPairs from "./BondPairs.jsx";
 import { bondLimit, defaultCutoff } from "./bonds.js";
 import { units } from "./data.js";
 import { countAtoms } from "./crystal.js";
+import { boundaryImages } from "./boundary.js";
+import { paletteNames } from "./crystalPalette.js";
+import Boundary from "./Boundary.jsx";
 import { defaultCenter, polyLimit } from "./polyhedra.js";
 import {
   sources,
@@ -673,7 +676,9 @@ function Docs({ m, s, api }) {
         sites with a starting tolerance of 0.001 Å. Check assignments near
         symmetry-breaking distortions. See the{" "}
         <a href="./moyo-license.txt">Moyo</a> and{" "}
-        <a href="./spglib-license.txt">spglib</a> notices.
+        <a href="./spglib-license.txt">spglib</a> notices, plus{" "}
+        <a href="./crystal-palette-license.txt">element color scheme credits</a>
+        .
       </p>
     </div>
   );
@@ -683,6 +688,9 @@ const defaults = {
   amplitude: 0.16,
   speed: 1,
   style: "Ball and stick",
+  scheme: "Studio",
+  ranges: null,
+  closed: false,
   vectors: false,
   polyhedra: false,
   polyCenter: "",
@@ -713,7 +721,12 @@ function App() {
     req = useRef(0);
   const { m, s } = state;
   const symmetry = useSymmetry(m);
-  const set = (k, v) => change((prev) => ({ ...prev, [k]: v }));
+  const set = (k, v) =>
+    change((prev) => ({
+      ...prev,
+      ...(k === "reps" ? { ranges: null, closed: false } : {}),
+      [k]: v,
+    }));
   const cancel = (keepPrefetch = false) => {
     transfer.current?.abort();
     transfer.current = null;
@@ -752,15 +765,16 @@ function App() {
       setState({ m, s: { ...source, formula: source.formula || m.formula } });
       setVector(null);
       setBusy("");
-      change({
+      change((prev) => ({
         ...defaults,
+        scheme: prev.scheme,
         reps:
           m.types.length <= 3
             ? [3, 3, 2]
             : m.types.length < 16
               ? [2, 2, 2]
               : [1, 1, 1],
-      });
+      }));
       select({ i: Math.floor(m.q.length * 0.16), b: Math.min(4, m.nb - 1) });
     }
     if (archived) {
@@ -822,7 +836,16 @@ function App() {
     select,
     unit,
   };
-  const allowPoly = m?.types.length > 0 && countAtoms(m, p.reps) <= polyLimit;
+  const displayAtoms = useMemo(
+    () =>
+      m?.types.length
+        ? p.ranges
+          ? boundaryImages(m, p.ranges, p.closed).count
+          : countAtoms(m, p.reps)
+        : 0,
+    [m, p.reps, p.ranges, p.closed],
+  );
+  const allowPoly = m?.types.length > 0 && displayAtoms <= polyLimit;
   useEffect(() => {
     if (m?.vectors) active.current.postMessage({ i, b, key: ++req.current });
   }, [m, i, b]);
@@ -875,15 +898,16 @@ function App() {
   const viewing = useMemo(
     () => ({
       ...p,
+      displayAtoms,
       polyhedra: p.polyhedra && allowPoly,
       theme: appearance.theme,
       play: playing,
     }),
-    [p, appearance.theme, playing, allowPoly],
+    [p, appearance.theme, playing, allowPoly, displayAtoms],
   );
   const geometry = useCrystalGeometry(m, viewing);
   const modeTitle = "Mode " + (b + 1) + " / " + m?.nb;
-  const reps = p.reps.join(" × ");
+  const reps = p.ranges ? "Custom range" : p.reps.join(" × ");
   const disabled = !m?.types.length;
   const full = (key) => (
     <Icon
@@ -1106,7 +1130,7 @@ function App() {
                       options={[
                         ...new Set(
                           [
-                            reps,
+                            p.reps.join(" × "),
                             "1 × 1 × 1",
                             "2 × 2 × 2",
                             "3 × 3 × 2",
@@ -1122,11 +1146,15 @@ function App() {
                                 countAtoms(m, x.split(" × ").map(Number)) <=
                                 100000,
                             )
-                            .concat("Custom…"),
+                            .concat(
+                              p.ranges
+                                ? ["Custom range", "Custom…"]
+                                : ["Custom…"],
+                            ),
                         ),
                       ]}
                       set={(v) =>
-                        v === "Custom…"
+                        v === "Custom…" || v === "Custom range"
                           ? open("Structure settings")
                           : set("reps", v.split(" × ").map(Number))
                       }
@@ -1211,12 +1239,11 @@ function App() {
                   on={
                     p.bonds &&
                     p.style === "Ball and stick" &&
-                    countAtoms(m, p.reps) <= bondLimit
+                    displayAtoms <= bondLimit
                   }
                   set={(v) => set("bonds", v)}
                   disabled={
-                    p.style !== "Ball and stick" ||
-                    countAtoms(m, p.reps) > bondLimit
+                    p.style !== "Ball and stick" || displayAtoms > bondLimit
                   }
                 />
                 <Toggle
@@ -1245,9 +1272,7 @@ function App() {
               <span>
                 {m.q.length} q points · {m.nb} branches
                 {!disabled
-                  ? " · " +
-                    countAtoms(m, p.reps).toLocaleString("en-US") +
-                    " atoms"
+                  ? " · " + displayAtoms.toLocaleString("en-US") + " atoms"
                   : ""}
               </span>
             </footer>
@@ -1360,8 +1385,7 @@ function App() {
           {modal === "Structure settings" && (
             <>
               <div className="field">
-                Supercell{" "}
-                <b>{countAtoms(m, p.reps).toLocaleString("en-US")} atoms</b>
+                Supercell <b>{displayAtoms.toLocaleString("en-US")} atoms</b>
               </div>
               <div className="numbers">
                 {p.reps.map((x, i) => (
@@ -1389,6 +1413,16 @@ function App() {
                 Up to 100,000 displayed atoms. Bonds are hidden above 24,000
                 atoms.
               </p>
+              <Boundary key={p.reps.join(",")} m={m} p={p} change={change} />
+              <div className="field">
+                Element colors
+                <Select
+                  label="Element color scheme"
+                  value={p.scheme}
+                  options={paletteNames}
+                  set={(v) => set("scheme", v)}
+                />
+              </div>
               <div className="field">
                 Atom radius <b>{p.radius.toFixed(2)}×</b>
               </div>

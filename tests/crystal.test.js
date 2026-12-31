@@ -93,3 +93,94 @@ test("Changing q updates one input cell without re-uploading supercell geometry"
   assert.equal(uploads[1][1], 64);
   engine.dispose();
 });
+
+test("Custom fractional boundary includes upper faces and preserves site mappings and signed q phases", async () => {
+  const { boundaryImages } = await import("../src/boundary.js");
+  const ranges = [
+    [-1, 0],
+    [0, 1],
+    [0, 1],
+  ];
+  assert.equal(boundaryImages(gaas, ranges, false).count, 2);
+  assert.equal(boundaryImages(gaas, ranges, true).count, 9);
+  const g = geometry(
+    gaas,
+    [1, 1, 1],
+    1.15,
+    {},
+    { ranges, closed: true, scheme: "Jmol" },
+  );
+  assert.equal(g.n, 9);
+  assert.deepEqual(g.colors, { Ga: "#c28f8f", As: "#bd80e3" });
+  assert.equal(g.explicit[0], -1);
+  const u = Float32Array.from({ length: 12 }, (_, i) => i + 1);
+  const q = [0.25, 0, 0];
+  const result = modes(g, u, q);
+  assert.ok(Math.abs(result[0] - u[3]) < 1e-6);
+  assert.ok(Math.abs(result[3] + u[0]) < 1e-6);
+  assert.equal(g.edges.length, 72);
+  assert.ok(
+    boundaryImages(gaas, [
+      [0, 0.1],
+      [0.1, 0.2],
+      [0.1, 0.2],
+    ]).error,
+  );
+  assert.ok(
+    boundaryImages(gaas, [
+      [-50, 50],
+      [-50, 50],
+      [-50, 50],
+    ]).error,
+  );
+});
+
+test("Custom boundary box also connects the correct species and uses an explicit GPU map", () => {
+  const g = geometry(
+    gaas,
+    [1, 1, 1],
+    1.15,
+    {},
+    {
+      ranges: [
+        [-1, 0],
+        [0, 1],
+        [0, 1],
+      ],
+      closed: true,
+    },
+  );
+  assert.ok(g.bonds.length > 0);
+  const tex = [];
+  const uniforms = {};
+  const gl = new Proxy(
+    {
+      getShaderParameter: () => true,
+      getProgramParameter: () => true,
+      getUniformLocation: (_, k) => k,
+      uniform1i: (k, v) => {
+        uniforms[k] = v;
+      },
+      texImage2D: (...args) => tex.push(args.at(-1)),
+    },
+    { get: (target, key) => target[key] ?? (() => {}) },
+  );
+  const e = renderer({ getContext: () => gl, width: 600, height: 400 });
+  const r = camera(0, 0);
+  e.draw(
+    g,
+    { vector: new Float32Array(12), q: [0.25, 0, 0] },
+    r,
+    fit(g, r, 600, 400, true),
+    { amplitude: 0.2, size: 1 },
+    0,
+  );
+  assert.equal(uniforms.imageStart, 0);
+  assert.deepEqual(
+    tex[0].slice(
+      uniforms.imageBase * 4,
+      uniforms.imageBase * 4 + g.explicit.length,
+    ),
+    g.explicit,
+  );
+});
