@@ -1,0 +1,46 @@
+name: Probe public phonon dataset formats
+on:
+  push:
+    branches: [phonon-data-probe]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Inspect public data endpoints
+        run: |
+          python - <<'PY'
+          import urllib.request as u, json, tarfile, io, concurrent.futures
+          urls={
+            'doi':'https://doi.org/10.57760/sciencedb.38735',
+            'datacite':'https://api.datacite.org/dois/10.57760/sciencedb.38735',
+            'zenodo':'https://zenodo.org/api/records/20196565',
+            'manifest':'https://zenodo.org/records/20196565/files/manifest.tsv?download=1',
+            'smalltar':'https://zenodo.org/records/20196565/files/mp_2860001-2880000.tar?download=1',
+            's3':'https://materialsproject-parsed.s3.amazonaws.com/?list-type=2&prefix=core/phonon/&delimiter=/',
+            's3log':'https://materialsproject-parsed.s3.amazonaws.com/?list-type=2&prefix=core/phonon/bandstructures/_delta_log/&max-keys=5',
+            's3legacy':'https://materialsproject-parsed.s3.amazonaws.com/?list-type=2&prefix=ph-bandstructures/&delimiter=/',
+          }
+          def check(item):
+            k, url=item
+            try:
+              with u.urlopen(u.Request(url,headers={'User-Agent':'PhononStudio data integration contact TMM-Group'}),timeout=35) as r:
+                data=r.read(15_000_000 if k=='smalltar' else 200_000)
+                print(k,r.status,r.url,r.headers.get('Content-Type'),len(data),flush=True)
+              if k=='smalltar':
+                with tarfile.open(fileobj=io.BytesIO(data)) as t:
+                  print('tar members',[(m.name,m.size) for m in t.getmembers()][:50],flush=True)
+                  for m in t.getmembers():
+                    if m.isfile() and ('band' in m.name.lower() or m.name.endswith('.json')):
+                      print('example',m.name,t.extractfile(m).read(1200),flush=True)
+                      break
+              elif k=='datacite':
+                a=json.loads(data)['data']['attributes']; print('datacite', {x:a.get(x) for x in ('url','rightsList','titles','relatedIdentifiers','sizes','formats')},flush=True)
+              elif k=='zenodo':
+                a=json.loads(data);print('zenodo description',a.get('metadata',{}).get('description'),flush=True)
+              else: print(k,data[:10000].decode('utf8','replace'),flush=True)
+            except Exception as e: print(k,'ERROR',str(e),flush=True)
+          with concurrent.futures.ThreadPoolExecutor(7) as ex:list(ex.map(check, urls.items()))
+          PY
