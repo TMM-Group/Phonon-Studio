@@ -16,11 +16,13 @@ const elements = new Set(
   ),
 );
 export const filters = [
+  "With spectra",
   "All records",
   "Bands only",
   "Full modes",
   "Archive bands",
   "DOS only",
+  "Metadata only",
   "Imaginary modes",
   "MP40 unstable label",
   "MP40 stable label",
@@ -143,7 +145,9 @@ export async function buildCatalog(
   }
   // Stable partition keeps featured materials first and verified bands ahead of summaries.
   const accessible = rows.filter(isBand);
+  const spectra = accessible.concat(rows.filter((r) => r[7] === "dos"));
   return {
+    spectra,
     items: accessible.concat(rows.filter((r) => !isBand(r))),
     groups,
     byId,
@@ -168,11 +172,16 @@ export function matchRows(
     .trim()
     .split(/\s+/)
     .map((t) => [normalize(t), elements.has(t) ? " " + t + " " : null]);
-  const selected = exact ? catalog.byId.get(q) || [] : catalog.items;
+  const selected = exact
+    ? catalog.byId.get(q) || []
+    : filter === "With spectra" && catalog.spectra
+      ? catalog.spectra
+      : catalog.items;
   if (
     !q &&
     source === "All sources" &&
-    filter === "All records" &&
+    (filter === "All records" ||
+      (filter === "With spectra" && !!catalog.spectra)) &&
     method === "All methods"
   )
     return selected;
@@ -183,6 +192,9 @@ export function matchRows(
     if (method !== "All methods" && methods[row[2]] !== method) continue;
     const access = row[7];
     if (
+      (filter === "With spectra" && !isBand(row) && access !== "dos") ||
+      (filter === "Metadata only" &&
+        !["metadata", "details"].includes(access)) ||
       (filter === "Bands only" && !isBand(row)) ||
       (filter === "Full modes" && access !== "modes") ||
       (filter === "Archive bands" && !row.archive) ||
@@ -283,7 +295,8 @@ export function loadCatalog() {
           );
           for (const e of expanded) {
             const key = e.source + ":" + e.id;
-            if (e.url || !all.get(key)?.url) all.set(key, e);
+            const previous = all.get(key);
+            if (!previous?.url || (e.url && !previous.local)) all.set(key, e);
           }
           knownExpanded = [...all.values()];
           return rebuild();

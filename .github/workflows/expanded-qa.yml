@@ -1,0 +1,25 @@
+name: Test published band samples
+on:
+  push:
+    branches: [phonon-data-probe]
+    paths: ['.github/workflows/expanded-qa.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: python3 scripts/mirror_expanded.py dist && node scripts/check_expanded.mjs
+      - name: Test optional NEP89 integration
+        run: |
+          curl --max-time 120 --retry 2 -fLsS 'https://raw.githubusercontent.com/brucefan1983/GPUMD/v4.9/potentials/nep/nep89_20250409/nep89_20250409.txt' -o "$RUNNER_TEMP/nep.txt"
+          NEP89_FILE="$RUNNER_TEMP/nep.txt" npm test

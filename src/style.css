@@ -293,13 +293,174 @@ nav .active:after {
     970px
   );
 }
-.workspace[class*="wide-"],
+.focusView .workspace,
 .onlychart {
   grid-template-columns: minmax(0, 1fr);
 }
 .wide-crystal .dispersion,
-.wide-plot .structure {
+.wide-plot .structure,
+.focusView.wide-plot .strip {
   display: none;
+}
+/* Fit the graph to the available height, including on ultrawide screens.
+   Keep the existing canvas and controls in place to retain camera and mode. */
+html:has(.focusView) {
+  overflow: hidden;
+}
+.focusView + footer {
+  visibility: hidden;
+}
+.focusView {
+  --focus-width: clamp(560px, 134dvh, 1700px);
+  position: fixed;
+  z-index: 30;
+  inset: 0;
+  display: grid;
+  grid-template-columns: min(100%, var(--focus-width));
+  grid-template-rows: minmax(0, 1fr) auto;
+  justify-content: center;
+  padding: 3dvh 2vw;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  overscroll-behavior: contain;
+}
+.wide-crystal {
+  --focus-width: clamp(790px, 116dvh, 1500px);
+}
+.focusView .workspace {
+  min-height: 0;
+  height: auto;
+  grid-template-rows: minmax(0, 1fr);
+}
+.focusView .panel {
+  height: auto;
+  min-height: 0;
+  box-shadow: 0 18px 70px #0005;
+}
+.focusView .paneltop h2 {
+  margin-right: 0;
+  flex-shrink: 0;
+}
+.focusMaterial {
+  color: var(--mint);
+  font-size: clamp(15px, 1.2vw, 20px);
+  font-weight: 600;
+  margin-right: auto;
+  border-left: 1px solid var(--border);
+  padding-left: 14px;
+  margin-left: 5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.focusView .paneltop > .icon:last-child {
+  color: var(--mint);
+  background: var(--input);
+  border: 1px solid var(--border);
+}
+.focusView .strip {
+  margin-top: 10px;
+  gap: clamp(12px, 2vw, 30px);
+  padding-inline: 16px;
+}
+@media (max-width: 820px) {
+  .focusView {
+    padding: max(2dvh, 50dvh - 85vw) 10px;
+  }
+  .focusMaterial {
+    display: none;
+  }
+  .focusView .paneltop h2 {
+    margin-right: auto;
+  }
+  .focusView .strip {
+    gap: 12px 8px;
+    padding: 12px 10px;
+  }
+}
+@media (min-width: 561px) {
+  .focusView .coords {
+    width: auto;
+  }
+}
+@media (max-height: 560px) {
+  .focusView {
+    padding-block: 6px;
+  }
+  .focusView .paneltop,
+  .focusView .panelbottom {
+    height: 44px;
+  }
+  .focusView .legend {
+    height: 30px;
+  }
+  .focusView .strip {
+    height: auto;
+    padding-block: 5px;
+    margin-top: 5px;
+  }
+}
+@media (max-height: 560px) and (max-width: 560px) {
+  .focusView .mode {
+    height: 65px;
+  }
+}
+/* On short landscape phones, save the full height for the crystal. */
+@media (max-height: 480px) and (min-width: 540px) {
+  .wide-crystal {
+    grid-template-columns: minmax(0, 610px) 158px;
+    gap: 8px;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .wide-crystal .strip,
+  .wide-crystal .strip.stillstrip {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    flex-wrap: nowrap;
+    gap: 16px;
+    margin: 0;
+    padding: 10px;
+  }
+  .wide-crystal .strip em,
+  .wide-crystal .amp svg,
+  .wide-crystal .polyToggle span,
+  .wide-crystal .speed span,
+  .wide-crystal .focusMaterial {
+    display: none;
+  }
+  .wide-crystal .paneltop h2 {
+    margin-right: auto;
+    font-size: 16px;
+  }
+  .wide-crystal .strip > * {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .wide-crystal .strip select {
+    width: 100%;
+    min-width: 0;
+    padding-inline: 8px 26px;
+    font-size: 12px;
+  }
+  .wide-crystal .strip .amp {
+    flex: 0 0 auto;
+    flex-direction: column;
+    align-items: start;
+    gap: 4px;
+  }
+  .wide-crystal .amp input {
+    margin: 0;
+  }
+  .wide-crystal .species {
+    flex-direction: column;
+    max-height: 85%;
+    gap: 6px;
+    right: 10px;
+  }
+  .wide-crystal .species i {
+    width: 14px;
+    height: 14px;
+  }
 }
 .panel,
 .strip {
@@ -1015,9 +1176,6 @@ small {
   }
   .panel {
     height: clamp(440px, 65vh, 600px);
-  }
-  .workspace[class*="wide-"] .panel {
-    height: 77dvh;
   }
   .paneltop {
     height: 50px;
@@ -1757,11 +1915,11 @@ pre,
 .archiveLinks .inline {
   font-size: 13px;
 }
-main:has(.archiveNotice) .workspace {
+main:has(.archiveNotice) > :not(.focusView) .workspace {
   height: clamp(435px, calc(90dvh - 268px), 910px);
 }
 @media (max-width: 820px) {
-  main:has(.archiveNotice) .workspace {
+  main:has(.archiveNotice) > :not(.focusView) .workspace {
     height: auto;
   }
 }
@@ -2424,28 +2582,38 @@ dialog.wide {
   font-size: 11px;
   cursor: pointer;
 }
-.datasetCoverage {
+.otherSpectra {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin: 10px 0;
+  margin: 12px 0;
 }
-.datasetCoverage button {
-  text-align: left;
-  flex: 1 1 220px;
-  min-width: 0;
-  padding: 9px 11px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  color: var(--text);
+.otherSpectra strong {
+  flex-basis: 100%;
 }
-.datasetCoverage strong,
-.datasetCoverage small {
-  display: block;
+.noSpectrum {
+  padding: 24px 0;
+  text-align: center;
 }
-.datasetCoverage small {
-  margin-top: 4px;
-  line-height: 1.45;
+.recordline .rowSource {
+  overflow-wrap: anywhere;
+}
+.recordline .rowSource small.narrow-access {
+  display: none;
+}
+@media (max-width: 720px) {
+  .recordline .rowSource small.narrow-access {
+    display: block;
+  }
+}
+@media (min-width: 861px) {
+  dialog.wide:has(.filters) {
+    width: min(956px, 95vw);
+  }
+  .filters select {
+    max-width: 190px;
+    text-overflow: ellipsis;
+  }
 }
 .expandedDetail code {
   overflow-wrap: anywhere;
@@ -2456,5 +2624,54 @@ dialog.wide {
   }
   .filters .search {
     flex: 1 1 100%;
+  }
+}
+
+.libraryHelp {
+  margin: 15px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--thin);
+  font-size: 13px;
+  color: var(--sub);
+}
+.libraryHelp summary {
+  cursor: pointer;
+  color: var(--mint);
+  width: fit-content;
+}
+.shortName {
+  display: none;
+}
+@media (max-width: 560px) {
+  .filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .filters .search,
+  .filters .select:nth-child(2) {
+    grid-column: 1/-1;
+  }
+  .filters select {
+    padding: 0 24px 0 8px;
+    text-overflow: ellipsis;
+  }
+  .filters .select svg {
+    right: 6px;
+  }
+  .recordline .rowSource .longName {
+    display: none;
+  }
+  .recordline .rowSource .shortName {
+    display: inline;
+  }
+  .recordline .rowSource {
+    padding: 5px 0;
+  }
+  .recordline .rowSource small {
+    margin-top: 2px;
+  }
+  .recordline .rowSource .methodTag {
+    font-size: 9.5px;
+    padding: 0 3px;
   }
 }

@@ -77,12 +77,16 @@ export function scale(m, unit, width, height, print = false, fonts = 19) {
   const labels = [];
   for (const [i, s] of [...m.labels].sort((a, b) => a[0] - b[0])) {
     const prev = labels.at(-1);
+    const q = !m.pathOnly && m.q[i];
+    const detail =
+      q && s + "  (" + q.map((v) => +v.toFixed(7)).join(", ") + ")";
     if (prev && prev.x === x(i)) {
+      if (detail && !prev.details.includes(detail)) prev.details.push(detail);
       if (prev.s !== s)
         prev.s = [
           ...new Set([...prev.s.split(/[|/]/), ...s.split(/[|/]/)]),
         ].join("|");
-    } else labels.push({ x: x(i), s });
+    } else labels.push({ x: x(i), s, details: detail ? [detail] : [] });
   }
   if (!labels.length) {
     const count = Math.min(5, m.q.length);
@@ -92,7 +96,7 @@ export function scale(m, unit, width, height, print = false, fonts = 19) {
     }
   }
   const rows = placeLabels(labels, fs, width);
-  const spacing = Math.ceil(fs * 1.2);
+  const spacing = Math.ceil(fs * 1.2) + 1;
   const extra = Math.min(Math.floor(height * 0.36), (rows - 1) * spacing);
   const bottom = height - (print ? 48 : 39) - extra;
   const y = (v) => bottom - ((bottom - top) * (v - ymin)) / (ymax - ymin);
@@ -110,6 +114,46 @@ export function scale(m, unit, width, height, print = false, fonts = 19) {
     fs,
     spacing,
   };
+}
+// Keep fractional coordinates inspectable even when two path endpoints
+// occupy one axis position. Do not invent q vectors for distance-only files.
+function TickDetails({ label, source, width, bottom, fs }) {
+  const lines = source ? [source, ...label.details] : label.details;
+  const size = Math.min(fs, 13);
+  const w = Math.min(
+    width - 8,
+    Math.max(...lines.map((s) => s.length)) * size * 0.64 + 20,
+  );
+  const h = lines.length * (size + 5) + 12;
+  const left = Math.max(4, Math.min(width - w - 4, label.center - w / 2));
+  return (
+    <g
+      transform={"translate(" + left + " " + (bottom - h - 7) + ")"}
+      pointerEvents="none"
+      role="tooltip"
+    >
+      <rect
+        width={w}
+        height={h}
+        rx={6}
+        fill="var(--tooltip)"
+        stroke="var(--border)"
+      />
+      {lines.map((line, i) => (
+        <text
+          key={i}
+          x={10}
+          y={6 + size + i * (size + 5)}
+          fontSize={size}
+          fill={source && !i ? "var(--mint)" : "var(--text)"}
+          textLength={line.length * size * 0.64 > w - 20 ? w - 20 : undefined}
+          lengthAdjust="spacingAndGlyphs"
+        >
+          {line}
+        </text>
+      ))}
+    </g>
+  );
 }
 function line(m, b, g) {
   let d = "";
@@ -165,6 +209,7 @@ export function Plot({
     spacing,
   } = g;
   const [hover, setHover] = useState();
+  const [tick, setTick] = useState();
   function point(e) {
     // The hit rectangle excludes the axes. Use the SVG's own coordinate
     // transform so the pointer and the plotted data share one origin.
@@ -216,7 +261,7 @@ export function Plot({
       height={height}
       fontSize={fs}
       fontFamily={print ? font : "Inter Variable, sans-serif"}
-      role="img"
+      role={print ? "img" : "group"}
       aria-label={"Phonon frequencies in " + unit}
     >
       {print && <rect width={width} height={height} fill={bg} />}
@@ -234,8 +279,13 @@ export function Plot({
           </text>
         </g>
       ))}
-      {labels.map(({ x, s, center, row }, i) => (
+      {labels.map(({ x, s, center, row, details }, i) => (
         <g key={i}>
+          {print && details?.length > 0 && (
+            <title>
+              {[m.pathLabelSource, ...details].filter(Boolean).join(" · ")}
+            </title>
+          )}
           <path
             d={"M" + x + " " + top + "V" + bottom}
             stroke={print ? "#8e939c" : "#738194"}
@@ -245,6 +295,22 @@ export function Plot({
           <path d={"M" + x + " " + bottom + "v5"} stroke={ink} />
           <text
             x={center}
+            {...(!print &&
+              details?.length > 0 && {
+                tabIndex: 0,
+                "aria-label": details.join(" · "),
+                style: { cursor: "help" },
+                onPointerEnter: () => setTick(labels[i]),
+                onPointerLeave: (e) => {
+                  if (e.pointerType !== "touch") setTick(null);
+                },
+                onClick: () => setTick(labels[i]),
+                onFocus: () => setTick(labels[i]),
+                onBlur: () => setTick(null),
+                onKeyDown: (e) => {
+                  if (e.key === "Escape") setTick(null);
+                },
+              })}
             y={bottom + fs + 9 + row * spacing}
             fill={ink}
             textAnchor="middle"
@@ -340,6 +406,15 @@ export function Plot({
           </g>
         </g>
       )}
+      {!print && labels.includes(tick) && (
+        <TickDetails
+          label={tick}
+          source={m.pathLabelSource}
+          width={width}
+          bottom={bottom}
+          fs={fs}
+        />
+      )}
       {!print && (
         <rect
           x={left - 4}
@@ -355,6 +430,7 @@ export function Plot({
           }}
           onPointerLeave={() => setHover(null)}
           onPointerDown={(e) => {
+            setTick(null);
             const s = point(e);
             if (s) onPick(s);
           }}

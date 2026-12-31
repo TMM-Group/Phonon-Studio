@@ -169,9 +169,9 @@ function Modal({ title, close, children, wide }) {
     </dialog>
   );
 }
-function Header({ open, appearance }) {
+function Header({ open, appearance, inert }) {
   return (
-    <header>
+    <header inert={inert}>
       <div className="navwrap">
         <button className="brand" onClick={() => open("")}>
           <svg width="45" height="33" viewBox="0 0 50 32" aria-hidden="true">
@@ -236,7 +236,7 @@ function Library({ load, open }) {
   const [detail, setDetail] = useState(null),
     [query, setQuery] = useState(""),
     [filter, setFilter] = useState("All sources"),
-    [accessFilter, setAccess] = useState("All records"),
+    [accessFilter, setAccess] = useState("With spectra"),
     [method, setMethod] = useState("All methods"),
     [catalog, setCatalog] = useState(currentCatalog),
     [page, setPage] = useState(0),
@@ -257,6 +257,18 @@ function Library({ load, open }) {
     () =>
       catalog ? matchRows(catalog, query, filter, accessFilter, method) : [],
     [catalog, query, filter, accessFilter, method],
+  );
+  const bandCount = useMemo(
+    () => result.reduce((n, row) => n + Number(isBand(row)), 0),
+    [result],
+  );
+  const hasMetadata = useMemo(
+    () =>
+      catalog &&
+      result.length === 0 &&
+      ["With spectra", "Bands only"].includes(accessFilter) &&
+      matchRows(catalog, query, filter, "Metadata only", method).length > 0,
+    [catalog, result, query, filter, accessFilter, method],
   );
   const start =
     Math.min(page, Math.max(0, Math.ceil(result.length / 8) - 1)) * 8;
@@ -282,7 +294,8 @@ function Library({ load, open }) {
   if (detail) {
     if (detail.expanded) {
       const e = detail.expanded,
-        src = expandedSources[e.source];
+        src = expandedSources[e.source],
+        bands = catalog.byId.get(detail.base).filter(isBand);
       return (
         <div className="expandedDetail">
           <button className="inline" onClick={() => setDetail(null)}>
@@ -303,19 +316,31 @@ function Library({ load, open }) {
           {e.status && (
             <p>
               Original workflow label:{" "}
-              <b>{e.status === "Stable" ? "Stable" : "Unstable"}</b>. This is an
-              MLP prediction, not a DFT stability verdict.
+              <b>{e.status === "Stable" ? "Stable" : "Unstable"}</b> (MLP).
             </p>
           )}
           <p>
             Original file: <code>{e.original}</code>
           </p>
-          <p>
-            The original archive has a completed record, but its spectrum has
-            not yet been mirrored. Download the original YAML from the data
-            provider; a Phonopy force-constants YAML can be converted to
-            band.yaml locally.
-          </p>
+          <p>This record has no spectrum in Studio yet.</p>
+          {bands.length > 0 && (
+            <div className="otherSpectra">
+              <strong>Available spectra for {detail.base}</strong>
+              {bands.map((r) => (
+                <button
+                  className="btn outline"
+                  key={r[2] + r[0]}
+                  onClick={() =>
+                    openRecord(r[7] === "archive" ? r.archive : record(r))
+                  }
+                >
+                  {sources[r[2]]} · {methods[r[2]]}
+                  {r[2] === "PX" && " · " + variant(r[0])}
+                  <ChevronRight size={15} />
+                </button>
+              ))}
+            </div>
+          )}
           <a
             className="btn outline"
             href={src.url}
@@ -393,35 +418,6 @@ function Library({ load, open }) {
           options={filters}
         />
       </div>
-      <div className="datasetCoverage">
-        {Object.entries(expandedSources).map(([key, src]) => {
-          const c = catalog?.coverage?.[key];
-          return (
-            <button
-              key={key}
-              onClick={() => {
-                setFilter(src.name);
-                setMethod("All methods");
-                setAccess("All records");
-                setPage(0);
-              }}
-              title={src.description}
-            >
-              <strong>
-                {src.name}{" "}
-                <span className={"methodTag " + src.method.toLowerCase()}>
-                  {src.method}
-                </span>
-              </strong>
-              <small>
-                {(c?.indexed ?? 0).toLocaleString("en-US")} indexed ·{" "}
-                {(c?.bands ?? 0).toLocaleString("en-US")} with bands /{" "}
-                {src.total.toLocaleString("en-US")} upstream
-              </small>
-            </button>
-          );
-        })}
-      </div>
       <div className="pager">
         <span>
           {error ||
@@ -429,19 +425,13 @@ function Library({ load, open }) {
               ? "Loading catalog…"
               : result.length.toLocaleString("en-US") + " records")}
         </span>
-        <span
-          className="coverage"
-          title="Verified Phonix calculations with local or indexed spectra"
-        >
+        <span className="coverage" title="Dispersions in the current search">
           {catalog &&
-          filter !== "All sources" &&
-          !query &&
-          accessFilter === "All records"
-            ? (
-                catalog.coverage?.[
-                  Object.keys(sources).find((k) => sources[k] === filter)
-                ]?.bands ?? 0
-              ).toLocaleString("en-US") + " with bands"
+          result.length > 0 &&
+          bandCount !== result.length &&
+          accessFilter !== "Metadata only" &&
+          accessFilter !== "DOS only"
+            ? bandCount.toLocaleString("en-US") + " with bands"
             : null}
         </span>
         <span>
@@ -494,7 +484,7 @@ function Library({ load, open }) {
             ? access === "dos"
               ? "DOS only"
               : access === "metadata"
-                ? "Source record"
+                ? "No bands"
                 : "Details"
             : archive
               ? "Bands"
@@ -533,14 +523,28 @@ function Library({ load, open }) {
                   {group?.reference && <sup>*</sup>}
                 </span>
                 <span className="rowSource">
-                  {sources[s]}{" "}
+                  {s === "MP40" ? (
+                    <>
+                      <span className="longName">PhononBench-MP40</span>
+                      <span className="shortName" title="PhononBench-MP40">
+                        MP40
+                      </span>
+                    </>
+                  ) : (
+                    sources[s]
+                  )}{" "}
                   <span className={"methodTag " + methods[s]?.toLowerCase()}>
                     {methods[s]}
                   </span>
                   {r.expanded?.status && (
                     <small>
-                      {r.expanded.status === "Stable" ? "Stable" : "Unstable"} ·
-                      MatterSim
+                      {r.expanded.status === "Stable" ? "Stable" : "Unstable"}
+                      <span className="longName"> · MatterSim</span>
+                    </small>
+                  )}
+                  {s !== "PX" && (
+                    <small className="narrow-access" aria-hidden="true">
+                      {label}
                     </small>
                   )}
                   {s === "PX" && (
@@ -592,30 +596,50 @@ function Library({ load, open }) {
             </div>
           );
         })}
-        {catalog && !result.length && (
-          <p>No matching calculations. Try another formula, MP ID or source.</p>
-        )}
+        {catalog &&
+          !result.length &&
+          (hasMetadata ? (
+            <p className="noSpectrum">
+              No spectrum is available for this selection yet.{" "}
+              <button
+                className="inline"
+                onClick={() => {
+                  setAccess("Metadata only");
+                  setPage(0);
+                }}
+              >
+                Show matching metadata
+              </button>
+            </p>
+          ) : (
+            <p>
+              No matching calculations. Try another formula, MP ID or source.
+            </p>
+          ))}
       </div>
-      <p className="explain">
-        {accessFilter === "Imaginary modes"
-          ? "Available paths with a sampled frequency below −0.1 cm⁻¹. MP40 workflow labels have a different threshold and separate filters. This filter does not establish dynamical stability. "
-          : null}
-        Full modes include vibrations. Bands-only records show a static crystal
-        and dispersion. Phonix archive bands predate the Born charge correction.
-        New source totals are upstream counts, not mirrored spectra. DFT and MLP
-        results are separate calculations.
-        {filter === "Phonix"
-          ? " DOS only and Details can offer calculations from other sources."
-          : ""}
-      </p>
-      <p className="explain">
-        Search by element (Co), formula, MP ID, #216 or F-43m. * indicates a
-        space group from another source. Two values indicate different archive
-        variants.
-      </p>
-      <button className="inline" onClick={() => open("Documentation")}>
-        Sources, licenses and attribution
-      </button>
+      {accessFilter === "Imaginary modes" && (
+        <p className="explain">
+          Frequencies below −0.1 cm⁻¹ on the sampled path. MP40 uses a separate
+          workflow threshold for its stability labels.
+        </p>
+      )}
+      <details className="libraryHelp">
+        <summary>Search tips and data sources</summary>
+        <p className="explain">
+          Search by element (Co), formula, MP ID, #216 or F-43m. An asterisk
+          marks a space group from another source. Two groups indicate different
+          archive variants.
+        </p>
+        <p className="explain">
+          With spectra includes dispersions and DOS. Choose Bands only for
+          dispersions and Full modes for vibrations. Metadata only shows records
+          without spectra. Phonix archive bands predate the Born charge
+          correction. MP40 stability labels come from the MatterSim workflow.
+        </p>
+        <button className="inline" onClick={() => open("Documentation")}>
+          Sources, licenses and attribution
+        </button>
+      </details>
     </>
   );
 }
@@ -860,7 +884,19 @@ function App() {
     loading = useRef(null),
     transfer = useRef(null),
     active = useRef(null),
-    req = useRef(0);
+    req = useRef(0),
+    focusOrigin = useRef(null);
+  React.useLayoutEffect(() => {
+    const origin = focusOrigin.current;
+    if (!origin) return;
+    // The expanded view uses the same controls and WebGL canvas. Restore the
+    // document position after taking the workspace out of flow on narrow screens.
+    if (!wide) {
+      window.scrollTo(0, origin.scrollY);
+      focusOrigin.current = null;
+    }
+    origin.button.focus({ preventScroll: true });
+  }, [wide]);
   const { m, s } = state;
   const symmetry = useSymmetry(m);
   const set = (k, v) =>
@@ -998,13 +1034,12 @@ function App() {
     });
   useEffect(() => {
     const handler = (e) => {
-      if (
-        modal ||
-        !m ||
-        ["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)
-      )
+      if (modal || !m || e.defaultPrevented) return;
+      if (e.key === "Escape" && wide) {
+        expand("");
         return;
-      if (e.key === "Escape") expand("");
+      }
+      if (["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)) return;
       if (e.key === " " && e.target.tagName !== "BUTTON" && m.vectors) {
         e.preventDefault();
         set("play", !p.play);
@@ -1053,16 +1088,25 @@ function App() {
   const disabled = !m?.types.length;
   const full = (key) => (
     <Icon
-      label={wide ? "Exit expanded view" : "Expand " + key}
-      onClick={() => expand(wide ? "" : key)}
+      label={wide === key ? "Exit expanded view" : "Expand " + key}
+      aria-haspopup="dialog"
+      aria-expanded={wide === key}
+      onClick={(e) => {
+        if (!wide)
+          focusOrigin.current = {
+            button: e.currentTarget,
+            scrollY: window.scrollY,
+          };
+        expand(wide ? "" : key);
+      }}
     >
-      {wide ? <Minimize /> : <Maximize />}
+      {wide === key ? <Minimize /> : <Maximize />}
     </Icon>
   );
   const display = s?.formula && subscript(s.formula);
   return (
     <>
-      <Header open={open} appearance={appearance} />
+      <Header open={open} appearance={appearance} inert={!!wide} />
       <main
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
@@ -1070,7 +1114,7 @@ function App() {
           choose(e.dataTransfer.files[0]);
         }}
       >
-        <div className="top">
+        <div className="top" inert={!!wide}>
           <div className="material">
             <button
               onClick={() => open("Data library")}
@@ -1132,12 +1176,15 @@ function App() {
         {m && (
           <>
             {expandedSources[s.source] && (
-              <div className="archiveNotice">
+              <div className="archiveNotice" inert={!!wide}>
                 <Info size={16} />
                 <span>
-                  {expandedSources[s.source].name} ·{" "}
-                  {expandedSources[s.source].description} · Frequencies only; no
-                  eigenvectors.{" "}
+                  {s.source === "MP40"
+                    ? "MatterSim-v1.0.0-5M · Phonopy reconstruction"
+                    : "First-principles harmonic frequencies"}{" "}
+                  · no eigenvectors.{" "}
+                  {m.pathLabelSource &&
+                    "Path labels: " + m.pathLabelSource + ". "}
                   {s.status &&
                     "Original workflow label: " +
                       (s.status === "Stable" ? "Stable" : "Unstable") +
@@ -1153,7 +1200,7 @@ function App() {
               </div>
             )}
             {s.archiveId && (
-              <div className="archiveNotice">
+              <div className="archiveNotice" inert={!!wide}>
                 <Info size={16} />
                 <span>
                   Phonix v2026.03.28 · archive ID mp-{s.archiveId} · Static
@@ -1187,251 +1234,272 @@ function App() {
                 <p className="noticeText">{pxWarning}</p>
               )}
             <div
-              className={
-                "workspace " +
-                (wide ? "wide-" + wide : "") +
-                (disabled ? " onlychart" : "")
+              className={wide ? "focusView wide-" + wide : undefined}
+              role={wide ? "dialog" : undefined}
+              aria-modal={wide ? true : undefined}
+              aria-label={
+                wide === "plot"
+                  ? "Phonon dispersion"
+                  : wide === "crystal"
+                    ? "Crystal structure"
+                    : undefined
               }
+              onPointerDown={(e) => {
+                if (wide && e.target === e.currentTarget) {
+                  e.preventDefault();
+                  expand("");
+                }
+              }}
             >
-              {!disabled && (
-                <section className="panel structure">
-                  <div className="paneltop">
-                    <h2>Crystal structure</h2>
-                    <button
-                      className="polyToggle bondToggle"
-                      aria-label="Bond pairs"
-                      aria-haspopup="dialog"
-                      data-custom={Object.keys(p.bondRules).length > 0}
-                      title="Choose element pairs and bond distances"
-                      onClick={() => open("Bond pairs")}
-                    >
-                      <Waypoints size={17} />
-                      <span>Bond pairs</span>
-                    </button>
-                    <button
-                      className="polyToggle"
-                      aria-label="Polyhedra"
-                      title={
-                        allowPoly
-                          ? "Toggle coordination polyhedra · Configure in Structure settings"
-                          : "Reduce the supercell to 4,000 sites or fewer"
-                      }
-                      aria-pressed={p.polyhedra && allowPoly}
-                      disabled={!allowPoly}
-                      onClick={() => set("polyhedra", !p.polyhedra)}
-                    >
-                      <Gem size={17} />
-                      <span>Polyhedra</span>
-                    </button>
-                    <Icon
-                      label="Reset camera"
-                      onClick={() => api.current.reset()}
-                    >
-                      <RotateCcw />
-                    </Icon>
-                    <Icon
-                      label="Structure settings"
-                      onClick={() => open("Structure settings")}
-                    >
-                      <SlidersHorizontal />
-                    </Icon>
-                    {full("crystal")}
-                  </div>
-                  <CellLine
-                    m={m}
-                    result={symmetry}
-                    open={open}
-                    catalog={s.catalogGroup}
-                  />
-                  <Crystal
-                    m={m}
-                    g={geometry}
-                    p={viewing}
-                    vector={currentVector}
-                    api={api}
-                  />
-                  <div className="panelbottom player">
-                    {m.vectors ? (
-                      <>
-                        <button
-                          className="play"
-                          aria-label={p.play ? "Pause" : "Play"}
-                          disabled={!m.vectors}
-                          onClick={() => set("play", !p.play)}
-                        >
-                          {p.play ? (
-                            <Pause fill="currentColor" />
-                          ) : (
-                            <Play fill="currentColor" />
-                          )}
-                        </button>
-                        <Icon
-                          label="Previous q point"
-                          onClick={() => step(-1, 0)}
-                        >
-                          <SkipBack fill="currentColor" />
-                        </Icon>
-                        <Icon label="Next q point" onClick={() => step(1, 0)}>
-                          <SkipForward fill="currentColor" />
-                        </Icon>
-                        <em />
-                        <label className="speed">
-                          <span>Speed</span>
-                          <Range
-                            label="Speed"
-                            value={p.speed}
-                            set={(v) => set("speed", v)}
-                            min={0.1}
-                            max={2}
-                            step={0.1}
-                          />
-                          <output>{p.speed}×</output>
-                        </label>
-                        <em />
-                      </>
-                    ) : (
-                      <span className="still">
-                        Drag to rotate · Scroll to zoom
-                      </span>
-                    )}
-                    <Box className="repeatIcon" />
-                    <Select
-                      label="Supercell"
-                      value={reps}
-                      options={[
-                        ...new Set(
-                          [
-                            p.reps.join(" × "),
-                            "1 × 1 × 1",
-                            "2 × 2 × 2",
-                            "3 × 3 × 2",
-                            "3 × 3 × 3",
-                            "4 × 4 × 4",
-                            "6 × 6 × 6",
-                            "10 × 10 × 10",
-                            "20 × 20 × 20",
-                            "30 × 30 × 30",
-                          ]
-                            .filter(
-                              (x) =>
-                                countAtoms(m, x.split(" × ").map(Number)) <=
-                                100000,
-                            )
-                            .concat(
-                              p.ranges
-                                ? ["Custom range", "Custom…"]
-                                : ["Custom…"],
-                            ),
-                        ),
-                      ]}
-                      set={(v) =>
-                        v === "Custom…" || v === "Custom range"
-                          ? open("Structure settings")
-                          : set("reps", v.split(" × ").map(Number))
-                      }
+              <div className={"workspace" + (disabled ? " onlychart" : "")}>
+                {!disabled && (
+                  <section className="panel structure">
+                    <div className="paneltop">
+                      <h2>Crystal structure</h2>
+                      {wide === "crystal" && (
+                        <span className="focusMaterial">{display}</span>
+                      )}
+                      <button
+                        className="polyToggle bondToggle"
+                        aria-label="Bond pairs"
+                        aria-haspopup="dialog"
+                        data-custom={Object.keys(p.bondRules).length > 0}
+                        title="Choose element pairs and bond distances"
+                        onClick={() => open("Bond pairs")}
+                      >
+                        <Waypoints size={17} />
+                        <span>Bond pairs</span>
+                      </button>
+                      <button
+                        className="polyToggle"
+                        aria-label="Polyhedra"
+                        title={
+                          allowPoly
+                            ? "Toggle coordination polyhedra · Configure in Structure settings"
+                            : "Reduce the supercell to 4,000 sites or fewer"
+                        }
+                        aria-pressed={p.polyhedra && allowPoly}
+                        disabled={!allowPoly}
+                        onClick={() => set("polyhedra", !p.polyhedra)}
+                      >
+                        <Gem size={17} />
+                        <span>Polyhedra</span>
+                      </button>
+                      <Icon
+                        label="Reset camera"
+                        onClick={() => api.current.reset()}
+                      >
+                        <RotateCcw />
+                      </Icon>
+                      <Icon
+                        label="Structure settings"
+                        onClick={() => open("Structure settings")}
+                      >
+                        <SlidersHorizontal />
+                      </Icon>
+                      {full("crystal")}
+                    </div>
+                    <CellLine
+                      m={m}
+                      result={symmetry}
+                      open={open}
+                      catalog={s.catalogGroup}
                     />
+                    <Crystal
+                      m={m}
+                      g={geometry}
+                      p={viewing}
+                      vector={currentVector}
+                      api={api}
+                    />
+                    <div className="panelbottom player">
+                      {m.vectors ? (
+                        <>
+                          <button
+                            className="play"
+                            aria-label={p.play ? "Pause" : "Play"}
+                            disabled={!m.vectors}
+                            onClick={() => set("play", !p.play)}
+                          >
+                            {p.play ? (
+                              <Pause fill="currentColor" />
+                            ) : (
+                              <Play fill="currentColor" />
+                            )}
+                          </button>
+                          <Icon
+                            label="Previous q point"
+                            onClick={() => step(-1, 0)}
+                          >
+                            <SkipBack fill="currentColor" />
+                          </Icon>
+                          <Icon label="Next q point" onClick={() => step(1, 0)}>
+                            <SkipForward fill="currentColor" />
+                          </Icon>
+                          <em />
+                          <label className="speed">
+                            <span>Speed</span>
+                            <Range
+                              label="Speed"
+                              value={p.speed}
+                              set={(v) => set("speed", v)}
+                              min={0.1}
+                              max={2}
+                              step={0.1}
+                            />
+                            <output>{p.speed}×</output>
+                          </label>
+                          <em />
+                        </>
+                      ) : (
+                        <span className="still">
+                          Drag to rotate · Scroll to zoom
+                        </span>
+                      )}
+                      <Box className="repeatIcon" />
+                      <Select
+                        label="Supercell"
+                        value={reps}
+                        options={[
+                          ...new Set(
+                            [
+                              p.reps.join(" × "),
+                              "1 × 1 × 1",
+                              "2 × 2 × 2",
+                              "3 × 3 × 2",
+                              "3 × 3 × 3",
+                              "4 × 4 × 4",
+                              "6 × 6 × 6",
+                              "10 × 10 × 10",
+                              "20 × 20 × 20",
+                              "30 × 30 × 30",
+                            ]
+                              .filter(
+                                (x) =>
+                                  countAtoms(m, x.split(" × ").map(Number)) <=
+                                  100000,
+                              )
+                              .concat(
+                                p.ranges
+                                  ? ["Custom range", "Custom…"]
+                                  : ["Custom…"],
+                              ),
+                          ),
+                        ]}
+                        set={(v) =>
+                          v === "Custom…" || v === "Custom range"
+                            ? open("Structure settings")
+                            : set("reps", v.split(" × ").map(Number))
+                        }
+                      />
+                    </div>
+                  </section>
+                )}
+                <section className="panel dispersion">
+                  <div className="paneltop">
+                    <h2>Phonon dispersion</h2>
+                    {wide === "plot" && (
+                      <span className="focusMaterial">{display}</span>
+                    )}
+                    <Select
+                      label="Frequency units"
+                      options={Object.keys(units)}
+                      value={unit}
+                      set={setUnit}
+                    />
+                    {full("plot")}
+                  </div>
+                  <Chart
+                    key={s.title + (s.id || "")}
+                    m={m}
+                    unit={unit}
+                    onPick={select}
+                    selection={selection}
+                  />
+                  <div className="panelbottom mode">
+                    <Icon label="Previous mode" onClick={() => step(0, -1)}>
+                      <ChevronLeft />
+                    </Icon>
+                    <button
+                      className="modebtn"
+                      onClick={() => open("Select mode")}
+                    >
+                      {modeTitle}
+                    </button>
+                    <Icon label="Next mode" onClick={() => step(0, 1)}>
+                      <ChevronRight />
+                    </Icon>
+                    <em />
+                    <button
+                      className="coords"
+                      onClick={() => open("Select mode")}
+                    >
+                      {m.pathOnly
+                        ? "Distance " + m.x[i].toFixed(4)
+                        : "q = (" +
+                          m.q[i]
+                            .map((x) =>
+                              (Math.abs(x) < 0.0005 ? 0 : x).toFixed(2),
+                            )
+                            .join(", ") +
+                          ")"}
+                    </button>
                   </div>
                 </section>
-              )}
-              <section className="panel dispersion">
-                <div className="paneltop">
-                  <h2>Phonon dispersion</h2>
-                  <Select
-                    label="Frequency units"
-                    options={Object.keys(units)}
-                    value={unit}
-                    set={setUnit}
-                  />
-                  {full("plot")}
-                </div>
-                <Chart
-                  key={s.title + (s.id || "")}
-                  m={m}
-                  unit={unit}
-                  onPick={select}
-                  selection={selection}
-                />
-                <div className="panelbottom mode">
-                  <Icon label="Previous mode" onClick={() => step(0, -1)}>
-                    <ChevronLeft />
-                  </Icon>
-                  <button
-                    className="modebtn"
-                    onClick={() => open("Select mode")}
-                  >
-                    {modeTitle}
-                  </button>
-                  <Icon label="Next mode" onClick={() => step(0, 1)}>
-                    <ChevronRight />
-                  </Icon>
-                  <em />
-                  <button
-                    className="coords"
-                    onClick={() => open("Select mode")}
-                  >
-                    {m.pathOnly
-                      ? "Distance " + m.x[i].toFixed(4)
-                      : "q = (" +
-                        m.q[i]
-                          .map((x) => (Math.abs(x) < 0.0005 ? 0 : x).toFixed(2))
-                          .join(", ") +
-                        ")"}
-                  </button>
-                </div>
-              </section>
-            </div>
-            {!disabled && (
-              <section className={"strip" + (m.vectors ? "" : " stillstrip")}>
-                {m.vectors && (
-                  <>
-                    <label className="amp">
-                      <Activity />
-                      Amplitude
-                      <Range
-                        label="Amplitude"
-                        value={p.amplitude}
-                        min={0}
-                        max={0.42}
-                        step={0.01}
-                        set={(v) => set("amplitude", v)}
+              </div>
+              {!disabled && (
+                <section className={"strip" + (m.vectors ? "" : " stillstrip")}>
+                  {m.vectors && (
+                    <>
+                      <label className="amp">
+                        <Activity />
+                        Amplitude
+                        <Range
+                          label="Amplitude"
+                          value={p.amplitude}
+                          min={0}
+                          max={0.42}
+                          step={0.01}
+                          set={(v) => set("amplitude", v)}
+                        />
+                      </label>
+                      <em />
+                      <Toggle
+                        label="Vectors"
+                        on={p.vectors}
+                        set={(v) => set("vectors", v)}
+                        disabled={!m.vectors}
                       />
-                    </label>
-                    <em />
-                    <Toggle
-                      label="Vectors"
-                      on={p.vectors}
-                      set={(v) => set("vectors", v)}
-                      disabled={!m.vectors}
-                    />
-                  </>
-                )}
-                <Toggle
-                  label="Bonds"
-                  on={
-                    p.bonds &&
-                    p.style === "Ball and stick" &&
-                    displayAtoms <= bondLimit
-                  }
-                  set={(v) => set("bonds", v)}
-                  disabled={
-                    p.style !== "Ball and stick" || displayAtoms > bondLimit
-                  }
-                />
-                <Toggle
-                  label="Unit cell"
-                  on={p.cell}
-                  set={(v) => set("cell", v)}
-                />
-                <em />
-                <Select
-                  label="Rendering style"
-                  options={["Ball and stick", "Space filling", "Points"]}
-                  value={p.style}
-                  set={(v) => set("style", v)}
-                />
-              </section>
-            )}
-            <footer>
+                    </>
+                  )}
+                  <Toggle
+                    label="Bonds"
+                    on={
+                      p.bonds &&
+                      p.style === "Ball and stick" &&
+                      displayAtoms <= bondLimit
+                    }
+                    set={(v) => set("bonds", v)}
+                    disabled={
+                      p.style !== "Ball and stick" || displayAtoms > bondLimit
+                    }
+                  />
+                  <Toggle
+                    label="Unit cell"
+                    on={p.cell}
+                    set={(v) => set("cell", v)}
+                  />
+                  <em />
+                  <Select
+                    label="Rendering style"
+                    options={["Ball and stick", "Space filling", "Points"]}
+                    value={p.style}
+                    set={(v) => set("style", v)}
+                  />
+                </section>
+              )}
+            </div>
+            <footer inert={!!wide}>
               <button onClick={() => open("Documentation")}>
                 <Info size={15} />
                 {s.source === "ML" ? s.title : sources[s.source]}
