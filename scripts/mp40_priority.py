@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 import sys,re,zlib
 def getpart(i,start,end):
     path=Path(f"{i}-{start}.part")
-    subprocess.run(["curl","-fsSL","--proto","=https","--retry","3","--connect-timeout","20","--max-time","240","--range",f"{start}-{end}","--max-filesize",str(end-start+1),"-D",str(path)+".hdr","-o",str(path),SCI+MP40_SHARDS[i][0]],check=True)
+    subprocess.run(["curl","-fsSL","--proto","=https","--retry","5","--retry-delay","65","--connect-timeout","20","--max-time","600","--range",f"{start}-{end}","--max-filesize",str(end-start+1),"-D",str(path)+".hdr","-o",str(path),SCI+MP40_SHARDS[i][0]],check=True)
     header=Path(str(path)+".hdr").read_text()
     m=re.search(fr'content-range:\s*bytes {start}-{end}/(\d+)',header,re.I)
     if path.stat().st_size!=end-start+1 or not m: raise ValueError("Bad range")
@@ -36,18 +36,18 @@ def make_sample(i):
     subset(stream,f"selected-{i}.tgz",i,metadata)
 
 def complete():
-    step=16*1024**2
+    step=128*1024**2
     path,size=getpart(0,0,step-1)
     print("Size",size)
     h=hashlib.md5()
-    with ThreadPoolExecutor(6) as pool, open("worker0.tgz","wb") as f:
+    with ThreadPoolExecutor(3) as pool, open("worker0.tgz","wb") as f:
         def append(p):
             b=p.read_bytes();h.update(b);f.write(b);p.unlink()
         append(path)
         for j,(p,total) in enumerate(pool.map(lambda s:getpart(0,s,min(s+step,size)-1),range(step,size,step))):
             assert total==size
             append(p)
-            if j%16==0:print(f.tell(),"of",size,flush=True)
+            if j%2==0:print(f.tell(),"of",size,flush=True)
     print("MD5",h.hexdigest())
     if h.hexdigest()!=MP40_SHARDS[0][1]: raise ValueError("Invalid archive MD5")
     ids={k for k,row in metadata.items() if k.isdecimal() and (int(k)<400 or row[0] in ("BaTiO3","SrTiO3","PbTiO3","BiFeO3","KNbO3","Al2O3","GaN","Si","Ge","GaAs","Sm","YCuTe2","LiNbO3","MgO"))}

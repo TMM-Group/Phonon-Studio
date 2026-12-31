@@ -21,7 +21,5 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           pip install 'phonopy>=2.43,<5' seekpath ase spglib pyyaml
-      - name: Rebuild sample spectra from complete source YAML files
-        run: python3 -u scripts/mp40_priority.py --sample
       - name: Verify shard 0 and rebuild Sm and other priority records
         run: python3 -u scripts/mp40_priority.py
