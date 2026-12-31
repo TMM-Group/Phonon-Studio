@@ -1,36 +1,27 @@
-name: Check MP40 archive layout and force constants
+name: Verify original MP40 spectra and prioritize requested IDs
 on:
   push:
     branches: [phonon-data-probe]
     paths: ['.github/workflows/expanded-sample.yml']
 permissions:
-  contents: read
+  contents: write
 jobs:
-  sample:
+  prepare:
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 80
+    env:
+      OMP_NUM_THREADS: 2
+      OPENBLAS_NUM_THREADS: 1
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - run: |
-          python3 -u - <<'PY'
-          from scripts.expanded_data import *
-          from concurrent.futures import ThreadPoolExecutor
-          def check(pair):
-              name=pair[0]
-              p=Path(name)
-              res=subprocess.run(["curl","-sSL","--max-time","85","--range","0-4194303","--max-filesize","8000000","-w","%{http_code} %{size_download} %{speed_download}","-o",name,SCI+name],capture_output=True,text=True)
-              print(name,res.returncode,res.stdout,res.stderr[:80],flush=True)
-              if not p.exists(): return
-              try:
-                  with tarfile.open(p,"r|gz") as t:
-                      for i,m in enumerate(t):
-                          if i>12:break
-                          if not m.isfile():continue
-                          line=t.extractfile(m).read()
-                          print(name,i,m.name,len(line),line[:120],flush=True)
-                          if m.name.endswith('.yaml'):
-                              print([x[:80] for x in line.splitlines() if x[:1].isalpha()][:50])
-                              break
-              except Exception as e:print(name,str(e)[:120])
-          with ThreadPoolExecutor(5) as pool: list(pool.map(check,[MP40_META]+MP40_SHARDS))
-          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          pip install 'phonopy>=2.43,<5' seekpath ase spglib pyyaml
+      - name: Rebuild sample spectra from complete source YAML files
+        run: python3 -u scripts/mp40_priority.py --sample
+      - name: Verify shard 0 and rebuild Sm and other priority records
+        run: python3 -u scripts/mp40_priority.py
