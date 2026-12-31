@@ -1,4 +1,4 @@
-name: Probe public phonon dataset formats
+name: Inspect public phonon archive access
 on:
   push:
     branches: [phonon-data-probe]
@@ -7,40 +7,33 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 5
     steps:
-      - name: Inspect public data endpoints
+      - name: Inspect dataset metadata and byte ranges
         run: |
           python - <<'PY'
-          import urllib.request as u, json, tarfile, io, concurrent.futures
-          urls={
-            'doi':'https://doi.org/10.57760/sciencedb.38735',
-            'datacite':'https://api.datacite.org/dois/10.57760/sciencedb.38735',
-            'zenodo':'https://zenodo.org/api/records/20196565',
-            'manifest':'https://zenodo.org/records/20196565/files/manifest.tsv?download=1',
-            'smalltar':'https://zenodo.org/records/20196565/files/mp_2860001-2880000.tar?download=1',
-            's3':'https://materialsproject-parsed.s3.amazonaws.com/?list-type=2&prefix=core/phonon/&delimiter=/',
-            's3log':'https://materialsproject-parsed.s3.amazonaws.com/?list-type=2&prefix=core/phonon/bandstructures/_delta_log/&max-keys=5',
-            's3legacy':'https://materialsproject-parsed.s3.amazonaws.com/?list-type=2&prefix=ph-bandstructures/&delimiter=/',
-          }
-          def check(item):
-            k, url=item
-            try:
-              with u.urlopen(u.Request(url,headers={'User-Agent':'PhononStudio data integration contact TMM-Group'}),timeout=35) as r:
-                data=r.read(15_000_000 if k=='smalltar' else 200_000)
-                print(k,r.status,r.url,r.headers.get('Content-Type'),len(data),flush=True)
-              if k=='smalltar':
-                with tarfile.open(fileobj=io.BytesIO(data)) as t:
-                  print('tar members',[(m.name,m.size) for m in t.getmembers()][:50],flush=True)
-                  for m in t.getmembers():
-                    if m.isfile() and ('band' in m.name.lower() or m.name.endswith('.json')):
-                      print('example',m.name,t.extractfile(m).read(1200),flush=True)
-                      break
-              elif k=='datacite':
-                a=json.loads(data)['data']['attributes']; print('datacite', {x:a.get(x) for x in ('url','rightsList','titles','relatedIdentifiers','sizes','formats')},flush=True)
-              elif k=='zenodo':
-                a=json.loads(data);print('zenodo description',a.get('metadata',{}).get('description'),flush=True)
-              else: print(k,data[:10000].decode('utf8','replace'),flush=True)
-            except Exception as e: print(k,'ERROR',str(e),flush=True)
-          with concurrent.futures.ThreadPoolExecutor(7) as ex:list(ex.map(check, urls.items()))
+          import urllib.request as u, json, tarfile, io, gzip, re, concurrent.futures
+          def get(url,headers={},maxlen=5000000):
+            with u.urlopen(u.Request(url, headers=headers),timeout=30) as r:
+              print('HTTP',r.status,r.url,dict((k,v) for k,v in r.headers.items() if k.lower() in ('content-range','accept-ranges','access-control-allow-origin','access-control-expose-headers','content-length','content-type')),flush=True)
+              return r.read(maxlen)
+          def mp():
+            url='https://zenodo.org/records/20196565/files/mp_2860001-2880000.tar?download=1'
+            d=get(url,{'Range':'bytes=0-1023','Origin':'https://tmm-group.github.io'},1024)
+            print('range',d[:90])
+            d=get(url)
+            with tarfile.open(fileobj=io.BytesIO(d)) as t:
+              for m in t.getmembers():
+                if m.name.endswith('summary.json.gz') or m.name.endswith('band_setyawan_curtarolo.yaml.gz'):
+                  raw=gzip.decompress(t.extractfile(m).read());print('member',m.name,m.offset_data,m.size,raw[:2500].decode(),flush=True)
+          def bench():
+            d=get('https://www.scidb.cn/detail?dataSetId=d32aa95529534dcb9ef6cb6e0072a77d',{},5000000).decode()
+            for needle in ('__NUXT__','completed','sha256','downloadUrl','fileName','.csv','.tar','fileList','fileId'):
+              matches=list(re.finditer(re.escape(needle),d,re.I))
+              print('needle',needle,len(matches),flush=True)
+              for m in matches[-6:]: print(d[max(0,m.start()-150):m.start()+200],flush=True)
+          with concurrent.futures.ThreadPoolExecutor(2) as ex:
+            for f in [ex.submit(mp),ex.submit(bench)]:
+              try: f.result()
+              except Exception as e: print(type(e),str(e))
           PY
