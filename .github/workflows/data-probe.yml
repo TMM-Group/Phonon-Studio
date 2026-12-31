@@ -1,4 +1,4 @@
-name: Inspect public phonon archive access
+name: Inspect PhononBench public tables
 on:
   push:
     branches: [phonon-data-probe]
@@ -9,31 +9,26 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Inspect dataset metadata and byte ranges
+      - name: Read inventory and inspect public tables
         run: |
           python - <<'PY'
-          import urllib.request as u, json, tarfile, io, gzip, re, concurrent.futures
-          def get(url,headers={},maxlen=5000000):
-            with u.urlopen(u.Request(url, headers=headers),timeout=30) as r:
-              print('HTTP',r.status,r.url,dict((k,v) for k,v in r.headers.items() if k.lower() in ('content-range','accept-ranges','access-control-allow-origin','access-control-expose-headers','content-length','content-type')),flush=True)
-              return r.read(maxlen)
-          def mp():
-            url='https://zenodo.org/records/20196565/files/mp_2860001-2880000.tar?download=1'
-            d=get(url,{'Range':'bytes=0-1023','Origin':'https://tmm-group.github.io'},1024)
-            print('range',d[:90])
-            d=get(url)
-            with tarfile.open(fileobj=io.BytesIO(d)) as t:
+          import urllib.request as u, json, tarfile, io, gzip, hashlib
+          root='https://www.scidb.cn/api/gin-sdb-filetree/public/file/childrenFileListByPath'
+          params={'dataSetId':'d32aa95529534dcb9ef6cb6e0072a77d','version':'V1','path':'/','lastIndex':0,'pageSize':100}
+          try:
+            with u.urlopen(u.Request(root,data=json.dumps(params).encode(),headers={'Content-Type':'application/json'}),timeout=45) as r:
+              a=json.load(r);print('inventory',json.dumps(a)[:18000],flush=True)
+          except Exception as e: print('inventory error',str(e))
+          url='https://china.scidb.cn/download?fileId=56bc7d72f08aaa77cf56ce31e320194b'
+          try:
+            with u.urlopen(url,timeout=45) as r:
+              print('download status',r.status,r.headers.get('content-type'),r.headers.get('content-length'),flush=True)
+              d=r.read(5000000)
+            print('hash',hashlib.md5(d).hexdigest(),len(d),flush=True)
+            with tarfile.open(fileobj=io.BytesIO(d),mode='r:gz') as t:
+              print('metadata members',[(m.name,m.size) for m in t.getmembers()],flush=True)
               for m in t.getmembers():
-                if m.name.endswith('summary.json.gz') or m.name.endswith('band_setyawan_curtarolo.yaml.gz'):
-                  raw=gzip.decompress(t.extractfile(m).read());print('member',m.name,m.offset_data,m.size,raw[:2500].decode(),flush=True)
-          def bench():
-            d=get('https://www.scidb.cn/detail?dataSetId=d32aa95529534dcb9ef6cb6e0072a77d',{},5000000).decode()
-            for needle in ('__NUXT__','completed','sha256','downloadUrl','fileName','.csv','.tar','fileList','fileId'):
-              matches=list(re.finditer(re.escape(needle),d,re.I))
-              print('needle',needle,len(matches),flush=True)
-              for m in matches[-6:]: print(d[max(0,m.start()-150):m.start()+200],flush=True)
-          with concurrent.futures.ThreadPoolExecutor(2) as ex:
-            for f in [ex.submit(mp),ex.submit(bench)]:
-              try: f.result()
-              except Exception as e: print(type(e),str(e))
+                if m.isfile() and ('completed' in m.name or 'readme' in m.name.lower() or m.name.endswith('.tsv') or m.name.endswith('.csv')):
+                  print('metadata sample',m.name,t.extractfile(m).read(2000).decode('utf8','replace'),flush=True)
+          except Exception as e: print('download error',str(e),flush=True)
           PY
