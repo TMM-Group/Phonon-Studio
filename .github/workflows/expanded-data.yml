@@ -1,0 +1,54 @@
+name: Build MP harmonic and MP40 data
+on:
+  push:
+    branches: [main, phonon-data-probe]
+    paths: ['scripts/expanded_data.py', '.github/workflows/expanded-data.yml']
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: "seed: initial spectra; full: process all verified archives"
+        type: choice
+        options: [seed, full]
+        default: seed
+permissions:
+  contents: write
+concurrency:
+  group: expanded-phonon-data
+  cancel-in-progress: false
+jobs:
+  index:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          python3 -u scripts/expanded_data.py mp40-meta
+  bands:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        kind: [mph, mp40]
+        shard: [0,1,2,3]
+    env:
+      OMP_NUM_THREADS: 2
+      OPENBLAS_NUM_THREADS: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'phonopy>=2.43,<5' seekpath ase spglib pyyaml
+      - run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git config remote.origin.promisor true
+          git config remote.origin.partialclonefilter blob:none
+          if [ "${{ inputs.scope }}" = full ]; then
+            python3 -u scripts/expanded_data.py "${{ matrix.kind }}" --shard "${{ matrix.shard }}"
+          else
+            python3 -u scripts/expanded_data.py "${{ matrix.kind }}" --shard "${{ matrix.shard }}" --seed
+          fi
