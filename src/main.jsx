@@ -58,6 +58,7 @@ import {
 import "@fontsource-variable/inter/index.css";
 import "./style.css";
 import { Chart } from "./Chart.jsx";
+import { gaasGammaIndex } from "./showcase.js";
 import Crystal, { useCrystalGeometry } from "./Crystal.jsx";
 import BondPairs from "./BondPairs.jsx";
 import { bondLimit, defaultCutoff } from "./bonds.js";
@@ -957,12 +958,7 @@ function App() {
       // Preserve a direct, method-specific link for public expanded spectra.
       // Private imports and model inputs are never written to the URL.
       const url = new URL(window.location.href);
-      // The figure uses the second Γ, reached along K–Γ. The two Γ limits
-      // can have different longitudinal eigenvectors in polar materials.
-      const gamma =
-        example && m.vectors && m.nb === 6
-          ? m.q.findLastIndex((q) => q.every((x) => Math.abs(x) < 1e-8))
-          : -1;
+      const gamma = example ? gaasGammaIndex(m, source) : -1;
       if (gamma < 0 && url.searchParams.get("example") === "gaas-gamma")
         url.searchParams.delete("example");
       if (creditsRoute() && source.fromCredits) {

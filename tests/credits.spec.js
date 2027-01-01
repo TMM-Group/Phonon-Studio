@@ -111,6 +111,11 @@ test("The README figure opens its GaAs optical mode and displacement vectors", a
   await expect(page.locator(".coords")).toHaveText("q = (0.00, 0.00, 0.00)");
   await expect(page.locator(".plot")).toContainText("8.08 THz");
   await expect(page.getByRole("switch", { name: "Vectors" })).toBeChecked();
+  // The two adjacent Γ rows have equal frequency but different LO directions.
+  await page.locator(".modebtn").click();
+  await expect(page.locator('input[name="q"]')).toHaveValue("98");
+  await expect(page.locator('input[name="b"]')).toHaveValue("6");
+  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await page.getByRole("button", { name: "Data library", exact: true }).click();
   await page.locator(".record").filter({ hasText: "PhononDB" }).first().click();
   await expect(page.locator(".ident")).toHaveText("mp-149");

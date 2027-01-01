@@ -1,8 +1,8 @@
 # Phonon Studio
 
-[![GaAs dispersion and crystal motion in Phonon Studio](docs/architecture.svg)](https://tmm-group.github.io/Phonon-Studio/?example=gaas-gamma)
+[![GaAs atomic motion and phonon dispersion in Phonon Studio](docs/architecture.svg)](https://tmm-group.github.io/Phonon-Studio/?example=gaas-gamma)
 
-*[GaAs, mp-2534](https://phonix-db.org/ver2026.03.28.1/data_0002001-0003000/mp-2534.html) · [The highlighted Γ mode (8.08 THz)](https://tmm-group.github.io/Phonon-Studio/?example=gaas-gamma) moves Ga and As in opposite directions. Redrawn from [Phonix, M. Ohnishi et al.](https://doi.org/10.1038/s41524-026-02033-w) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).*
+*[GaAs, mp-2534](https://phonix-db.org/ver2026.03.28.1/data_0002001-0003000/mp-2534.html) · [The highlighted K→Γ optical mode (8.08 THz)](https://tmm-group.github.io/Phonon-Studio/?example=gaas-gamma) moves Ga and As in opposite directions along [110]. Redrawn from [Phonix, M. Ohnishi et al.](https://doi.org/10.1038/s41524-026-02033-w) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).*
 
 [Open the visualizer](https://tmm-group.github.io/Phonon-Studio/) · [Releases](https://github.com/TMM-Group/Phonon-Studio/releases) · [Import a calculation](#input-formats) · [Predict phonons](#predict-from-a-structure) · [License](#license) · [Sources & Credits](https://tmm-group.github.io/Phonon-Studio/#sources) · [Data and citations](DATA.md)
 
