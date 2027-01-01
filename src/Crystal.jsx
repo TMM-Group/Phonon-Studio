@@ -5,6 +5,7 @@ import { withPolyhedra } from "./polyhedra.js";
 import { renderer } from "./render.js";
 import { useSize } from "./Chart.jsx";
 const view = [1.137, -0.054, 0.76];
+const oblique = [0.56, 0.36, 0];
 // Both the editor and the renderer consume this same immutable geometry.
 // Switching branches, rotating or advancing the animation never rescans bonds.
 export function useCrystalGeometry(m, p) {
@@ -18,7 +19,7 @@ export function useCrystalGeometry(m, p) {
   const base = useMemo(
     () =>
       m?.types.length ? geometry(m, p.reps, cutoff, p.bondRules, p) : null,
-    [m, p.reps, cutoff, p.bondRules, p.scheme, p.ranges, p.closed],
+    [m, p.reps, cutoff, p.bondRules, p.scheme, p.ranges, p.closed, p.grid],
   );
   return useMemo(
     () =>
@@ -28,20 +29,29 @@ export function useCrystalGeometry(m, p) {
     [base, m, p.polyhedra, p.polyCenter, p.polyShell, p.bondRules],
   );
 }
-export default function Crystal({ m, g, vector: mode, p, api }) {
+export default function Crystal({
+  m,
+  g,
+  vector: mode,
+  p,
+  api,
+  nearest,
+  showNearest,
+}) {
+  const initial = p.conventional || !m.vectors ? oblique : view;
   const holder = useRef(),
     canvas = useRef(),
     axis = useRef(),
     eng = useRef(),
-    angle = useRef([...view]),
+    angle = useRef([...initial]),
     zoom = useRef(1),
     tick = useRef(0);
   const [w, h] = useSize(holder);
   useEffect(() => {
-    angle.current = [...view];
+    angle.current = [...initial];
     zoom.current = 1;
     tick.current = 0;
-  }, [m]);
+  }, [m, initial]);
   useEffect(() => {
     const engine = renderer(canvas.current);
     eng.current = engine;
@@ -162,7 +172,7 @@ export default function Crystal({ m, g, vector: mode, p, api }) {
     });
     observer.observe(el);
     document.addEventListener("visibilitychange", sync);
-    const reset = (v = view) => {
+    const reset = (v = initial) => {
       angle.current = [...v];
       zoom.current = 1;
       dirty = true;
@@ -225,6 +235,8 @@ export default function Crystal({ m, g, vector: mode, p, api }) {
         ref={canvas}
         className="scene"
         data-atoms={g.n}
+        data-cell={p.conventional ? "Conventional" : "Input"}
+        data-edges={p.cell ? g.edges.length / 6 : 0}
         data-color-scheme={p.scheme}
         data-bonds={
           p.bonds && p.style === "Ball and stick"
@@ -242,7 +254,18 @@ export default function Crystal({ m, g, vector: mode, p, api }) {
           </span>
         ))}
       </div>
-      {(warning || g.poly || !m.vectors || g.n > bondLimit) && (
+      {nearest && (
+        <button
+          type="button"
+          className="nearestHint"
+          onClick={showNearest}
+          title="Show the shortest visible contacts. This only changes the display cutoff."
+        >
+          Show nearest {nearest.left}–{nearest.right} ·{" "}
+          {nearest.nearest.toFixed(3)} Å
+        </button>
+      )}
+      {!nearest && (warning || g.poly || !m.vectors || g.n > bondLimit) && (
         <small className="notice">
           {warning
             ? warning

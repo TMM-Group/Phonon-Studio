@@ -137,7 +137,8 @@ test("Space-group search, cell details and no overlap with the 3D viewport", asy
     page.getByRole("button", { name, exact: true }).click();
   const line = page.locator(".cellLine");
   await expect(line).toContainText("F-43m (216)");
-  await expect(line).toContainText("5.6559 Å");
+  await expect(line).toContainText("Input");
+  await expect(line).toContainText("3.9993 Å");
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 845 });
     const rect = await line.boundingBox();
@@ -146,6 +147,7 @@ test("Space-group search, cell details and no overlap with the 3D viewport", asy
   }
   await click("Structure details");
   await expect(page.locator(".details")).toContainText("Conventional cell");
+  await expect(page.locator(".details")).toContainText("5.6559 Å");
   await expect(page.locator(".details")).toContainText("3.9993 Å");
   await click("Close");
   await click("Data library");

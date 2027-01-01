@@ -12,7 +12,12 @@ export default function Boundary({ m, p, change }) {
     const ranges = draft.map((r) => r.map(Number));
     const result = boundaryImages(m, ranges, closed);
     if (result.error) return setError(result.error);
-    change((prev) => ({ ...prev, ranges, closed, cell: true }));
+    change((prev) => ({
+      ...prev,
+      basis: p.conventional ? "Conventional" : "Input",
+      ranges,
+      closed,
+    }));
     setError("");
   }
   function reset() {
@@ -30,8 +35,9 @@ export default function Boundary({ m, p, change }) {
         <span>{p.ranges ? "Custom range" : "Supercell"}</span>
       </div>
       <p>
-        Fractional coordinates of the input cell. Negative and fractional limits
-        are allowed.
+        Fractional coordinates of the{" "}
+        {p.conventional ? "conventional" : "input"} cell. Negative and
+        fractional limits are allowed.
       </p>
       <div className="boundaryGrid">
         <span />

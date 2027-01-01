@@ -26,10 +26,12 @@ def fetch(sha, path, target):
 def local_bands(target, branch, sha, rows, budget):
     """Copy only indexed data blobs. Never check out or execute data branch files."""
     priority = branch == "mp40-priority"
-    source = "MP40" if priority else "MPH"
+    source = "MP40" if branch.startswith("mp40-") else "MPH"
     selected = [k for k, row in rows.items()
                 if re.fullmatch(r"\d+", k) and row[3] == f"bands/{k}.json.gz"
-                and (priority or (branch.startswith("mp-harmonic-data-") and k in {"945184", "2872104"}))]
+                and (priority
+                     or (branch.startswith("mp40-data-") and k in {"55", "69"})
+                     or (branch.startswith("mp-harmonic-data-") and k in {"945184", "2872104"}))]
     if not selected or not budget:
         return [], 0
     selected.sort(key=int)

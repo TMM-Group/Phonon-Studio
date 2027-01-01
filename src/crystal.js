@@ -1,6 +1,6 @@
 import { bondRadius, bondLimit, defaultCutoff, findBonds } from "./bonds.js";
 import { paletteColors } from "./crystalPalette.js";
-import { boundaryImages } from "./boundary.js";
+import { boundaryImages, repeatRange } from "./boundary.js";
 import { cart } from "./data.js";
 export const palette = [
   "#35e1ac",
@@ -14,6 +14,34 @@ export const palette = [
 ];
 export const countAtoms = (m, reps) =>
   reps.reduce((x, y) => x * y, m.types.length);
+// Each line runs across the box exactly once, so shared edges never darken
+// and a dashed pattern does not restart at every unit-cell intersection.
+export function cellEdges(lattice, ranges, center, grid = false) {
+  const ticks = ranges.map(([lo, hi]) => {
+    const values = [lo];
+    if (grid)
+      for (let i = Math.floor(lo + 1e-8) + 1; i < hi - 1e-8; i++)
+        values.push(i);
+    return [...values, hi];
+  });
+  const edges = [];
+  for (let axis = 0; axis < 3; axis++) {
+    const u = (axis + 1) % 3,
+      v = (axis + 2) % 3;
+    for (const a of ticks[u])
+      for (const b of ticks[v]) {
+        for (const end of ranges[axis]) {
+          const point = [];
+          point[axis] = end;
+          point[u] = a;
+          point[v] = b;
+          edges.push(...cart(point, lattice).map((x, k) => x - center[k]));
+        }
+      }
+  }
+  return new Float32Array(edges);
+}
+
 export function geometry(
   m,
   reps,
@@ -22,7 +50,12 @@ export function geometry(
   appearance = {},
 ) {
   const { scheme = "Studio", ranges, closed } = appearance;
-  const boundary = ranges ? boundaryImages(m, ranges, closed, true) : null;
+  const box = ranges ?? repeatRange(reps);
+  // Unwrapped input sites must stay inside the drawn box. The explicit
+  // translation map also preserves their Bloch phases when moved by a cell.
+  const wrap = m.pos.some((f) => f.some((x) => x < -1e-8 || x >= 1 - 1e-8));
+  const boundary =
+    ranges || closed || wrap ? boundaryImages(m, box, closed, true) : null;
   if (boundary?.error) throw new RangeError(boundary.error);
   const explicit = boundary?.images ?? null;
   const n = explicit ? explicit.length / 4 : countAtoms(m, reps),
@@ -101,20 +134,7 @@ export function geometry(
   const center = min.map((v, i) => (v + max[i]) / 2);
   for (let i = 0; i < n; i++)
     for (let j = 0; j < 3; j++) atoms[i * 7 + j] -= center[j];
-  const edges = [];
-  for (let v = 0; v < 8; v++)
-    for (let j = 0; j < 3; j++)
-      if (!(v & (1 << j)))
-        for (let u of [v, v | (1 << j)]) {
-          edges.push(
-            ...cart(
-              reps.map((r, i) =>
-                explicit ? ranges[i][(u >> i) & 1] : ((u >> i) & 1) * r,
-              ),
-              m.lattice,
-            ).map((t, i) => t - center[i]),
-          );
-        }
+  const edges = cellEdges(m.lattice, box, center, appearance.grid);
   const contacts = positions
     ? findBonds(
         positions,
@@ -138,7 +158,8 @@ export function geometry(
     sites,
     reps,
     ...contacts,
-    edges: new Float32Array(edges),
+    edges,
+    custom: !!ranges,
     types,
   };
 }

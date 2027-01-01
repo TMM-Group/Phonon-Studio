@@ -31,7 +31,9 @@ for (const source of ["MP40", "MPH"]) {
       assert.equal(m.q.length, 1111);
       assert.equal(m.nb, 24);
     }
-    if (["69", "945184", "1094108"].includes(r.id))
+    if (source === "MP40" && ["55", "69"].includes(r.id))
+      assert.equal(m.nb, r.id === "55" ? 3 : 12, r.id);
+    if (["55", "69", "945184", "1094108"].includes(r.id))
       console.log(
         source,
         r.id,

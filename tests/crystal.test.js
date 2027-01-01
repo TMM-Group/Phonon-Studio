@@ -184,3 +184,45 @@ test("Custom boundary box also connects the correct species and uses an explicit
     g.explicit,
   );
 });
+
+test("Shared edges are drawn once, including fractional and negative display limits", () => {
+  const reps = [3, 3, 2];
+  const plain = geometry(gaas, reps);
+  const grid = geometry(gaas, reps, 1.15, {}, { grid: true });
+  assert.equal(plain.edges.length / 6, 12);
+  assert.equal(grid.edges.length / 6, 4 * 4 + 4 * 3 + 4 * 3);
+  assert.deepEqual(grid.bonds, plain.bonds);
+  assert.deepEqual(grid.atoms, plain.atoms);
+  const shifted = geometry(
+    gaas,
+    reps,
+    1.15,
+    {},
+    {
+      ranges: [
+        [-0.5, 1.5],
+        [-1, 0],
+        [0, 2],
+      ],
+      grid: true,
+    },
+  );
+  const segments = new Set();
+  for (let i = 0; i < shifted.edges.length; i += 6)
+    segments.add(shifted.edges.slice(i, i + 6).join(","));
+  assert.equal(segments.size, 4 * 2 + 2 * 3 + 3 * 4);
+  assert.equal(segments.size * 6, shifted.edges.length);
+});
+
+test("Wrapping an input atom keeps its original translation in a nonzero-q mode", () => {
+  const site = { lattice, types: ["Ga"], pos: [[1, -0.75, 0]] };
+  const g = geometry(site, [1, 1, 1]);
+  assert.equal(g.n, 1);
+  assert.deepEqual(
+    Array.from(g.explicit, (x) => x || 0),
+    [-1, 1, 0, 0],
+  );
+  const u = modes(g, [1, 0, 0, 0, 0, 0], [0.25, 0, 0]);
+  assert.ok(Math.abs(u[0]) < 1e-7);
+  assert.equal(u[3], -1);
+});

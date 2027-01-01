@@ -44,9 +44,9 @@ export function Group({ number }) {
     </>
   );
 }
-export function CellLine({ m, result, open, catalog }) {
+export function CellLine({ m, result, open, catalog, conventional }) {
   const differs = catalog?.number && result && result.number !== catalog.number;
-  const val = result?.conventional || parameters(m.lattice);
+  const val = parameters(m.lattice);
   return (
     <button
       className="cellLine"
@@ -75,7 +75,12 @@ export function CellLine({ m, result, open, catalog }) {
         )}
       </span>
       <span className="brief">
-        <span>{conciseCell(val)}</span>
+        <span>
+          <span className="basisLabel">
+            {conventional ? "Conventional" : "Input"} ·{" "}
+          </span>
+          {conciseCell(val)}
+        </span>
         <span className="cellAngles">
           {val.angles
             .map((v, i) => "αβγ"[i] + " " + Number(v.toFixed(3)) + "°")
@@ -112,7 +117,7 @@ function Metrics({ cell, sites, title }) {
     </section>
   );
 }
-export function CellDetails({ m, s, result }) {
+export function CellDetails({ m, s, result, conventional }) {
   return (
     <div className="details">
       <div className="between">
@@ -151,7 +156,11 @@ export function CellDetails({ m, s, result }) {
       {result && (
         <Metrics
           title="Conventional cell"
-          cell={result.conventional}
+          cell={
+            result.display
+              ? parameters(result.display.lattice)
+              : result.conventional
+          }
           sites={result.sites}
         />
       )}
@@ -162,7 +171,12 @@ export function CellDetails({ m, s, result }) {
       />
       <p className="explain">
         {result
-          ? "The header shows the standardized conventional cell. Symmetry uses the supplied equilibrium positions."
+          ? (conventional
+              ? "The viewer uses conventional axes and the original interatomic distances."
+              : "The viewer uses the input cell.") +
+            (result.display
+              ? " Both sets of parameters preserve the supplied geometry."
+              : " The conventional parameters are symmetry-standardized.")
           : m.types.length > 2048
             ? "Symmetry analysis is skipped above 2,048 input sites."
             : "Showing the supplied lattice."}{" "}

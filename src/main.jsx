@@ -63,7 +63,9 @@ import BondPairs from "./BondPairs.jsx";
 import { bondLimit, defaultCutoff } from "./bonds.js";
 import { units } from "./data.js";
 import { countAtoms } from "./crystal.js";
-import { boundaryImages } from "./boundary.js";
+import { displayMode } from "./displayCell.js";
+import LineSettings, { lineDefaults } from "./LineSettings.jsx";
+import { boundaryImages, repeatRange } from "./boundary.js";
 import { paletteNames } from "./crystalPalette.js";
 import Boundary from "./Boundary.jsx";
 import { defaultCenter, polyLimit } from "./polyhedra.js";
@@ -770,12 +772,19 @@ function Docs({ m, s, api, close }) {
       </p>
       <h3>Crystal figures</h3>
       <p>
+        Under Structure settings → Line styles, set the cell outline and bond
+        appearance separately. The Internal cell edges option divides the
+        supercell into individual cells. Color bonds by atom splits each bond at
+        its midpoint. Use Display boundary → Include upper faces, then Apply
+        range, to show periodic copies on the upper faces.
+      </p>
+      <p>
         In Bond pairs, uncheck unwanted element pairs or set inclusive distance
-        limits in Å. Use Only to isolate one pair. These settings affect the
-        drawing and exports, not the underlying structure or calculations.
-        Toggle Polyhedra and choose a center and neighbor shell in Structure
-        settings. Export → Crystal image gives a print-resolution PNG or an SVG
-        with editable arrows over a raster crystal. Mode GIF renders a complete
+        limits in Å. Use Only to isolate one pair. These controls change the
+        drawing and figures while preserving the original calculation. Toggle
+        Polyhedra and choose a center and neighbor shell in Structure settings.
+        Export → Crystal image gives a print-resolution PNG or an SVG with
+        editable arrows over a raster crystal. Mode GIF renders a complete
         cycle. Auto phase selects the largest combined projected displacement.
       </p>
       <h3>Sources and reuse</h3>
@@ -828,6 +837,8 @@ function Docs({ m, s, api, close }) {
   );
 }
 const defaults = {
+  ...lineDefaults,
+  basis: null,
   play: !matchMedia("(prefers-reduced-motion: reduce)").matches,
   amplitude: 0.16,
   speed: 1,
@@ -841,7 +852,7 @@ const defaults = {
   polyShell: 1.18,
   polyOpacity: 0.34,
   bonds: true,
-  cell: false,
+  cell: true,
   radius: 1,
   cutoff: defaultCutoff,
   bondRules: {},
@@ -851,6 +862,7 @@ function App() {
   const appearance = useAppearance();
   const [credits, setCredits] = useState(creditsRoute);
   const [modal, open] = useState(""),
+    [exportConventional, setExportConventional] = useState(false),
     [busy, setBusy] = useState("Loading GaAs…"),
     [error, setError] = useState(""),
     [state, setState] = useState({}),
@@ -897,7 +909,13 @@ function App() {
   const set = (k, v) =>
     change((prev) => ({
       ...prev,
-      ...(k === "reps" ? { ranges: null, closed: false } : {}),
+      ...(k === "reps"
+        ? {
+            ranges: null,
+            closed: prev.ranges ? false : prev.closed,
+            basis: conventional ? "Conventional" : "Input",
+          }
+        : {}),
       [k]: v,
     }));
   const cancel = (keepPrefetch = false) => {
@@ -965,7 +983,12 @@ function App() {
       setBusy("");
       change((prev) => ({
         ...defaults,
+        ...Object.fromEntries(
+          Object.keys(lineDefaults).map((k) => [k, prev[k]]),
+        ),
         scheme: prev.scheme,
+        cell: prev.cell,
+        closed: !m.vectors && m.types.length <= 2048,
         vectors: gamma >= 0,
         reps:
           m.types.length <= 3
@@ -1067,15 +1090,45 @@ function App() {
     select,
     unit,
   };
+  // Change only the display basis. All q labels, file data, symmetry
+  // assignments and frozen-phonon coordinates stay in their input basis.
+  const conventional =
+    !!symmetry?.display &&
+    (modal === "Export"
+      ? exportConventional
+      : p.basis
+        ? p.basis === "Conventional"
+        : !m?.vectors);
+  const shown = conventional ? symmetry.display : m;
+  const motion = useMemo(
+    () => displayMode(conventional ? shown : null, currentVector),
+    [conventional, shown, currentVector],
+  );
   const displayAtoms = useMemo(
     () =>
-      m?.types.length
-        ? p.ranges
-          ? boundaryImages(m, p.ranges, p.closed).count
-          : countAtoms(m, p.reps)
-        : 0,
-    [m, p.reps, p.ranges, p.closed],
+      !shown?.types.length
+        ? 0
+        : p.ranges || p.closed
+          ? boundaryImages(shown, p.ranges ?? repeatRange(p.reps), p.closed)
+              .count
+          : countAtoms(shown, p.reps),
+    [shown, p.reps, p.ranges, p.closed],
   );
+  const repeatFits = (reps) =>
+    p.closed && !p.ranges
+      ? !!boundaryImages(shown, repeatRange(reps), true).count
+      : countAtoms(shown, reps) <= 100000;
+  const chooseBasis = (basis) => {
+    const model = basis === "Conventional" ? symmetry.display : m;
+    change((prev) => ({
+      ...prev,
+      basis,
+      ranges: null,
+      reps: boundaryImages(model, repeatRange(prev.reps), prev.closed).count
+        ? prev.reps
+        : [1, 1, 1],
+    }));
+  };
   const allowPoly = m?.types.length > 0 && displayAtoms <= polyLimit;
   useEffect(() => {
     if (m?.vectors) active.current.postMessage({ i, b, key: ++req.current });
@@ -1130,13 +1183,32 @@ function App() {
     () => ({
       ...p,
       displayAtoms,
+      conventional,
       polyhedra: p.polyhedra && allowPoly,
       theme: appearance.theme,
       play: playing,
     }),
-    [p, appearance.theme, playing, allowPoly, displayAtoms],
+    [p, appearance.theme, playing, allowPoly, displayAtoms, conventional],
   );
-  const geometry = useCrystalGeometry(m, viewing);
+  const geometry = useCrystalGeometry(shown, viewing);
+  // Offer the first shell explicitly, without silently changing a chemical
+  // cutoff, connecting unlike pairs or overriding the user's existing rules.
+  const nearest =
+    geometry?.pairs?.length === 1 &&
+    !geometry.bondWarning &&
+    !geometry.poly &&
+    !geometry.bonds.length &&
+    !Object.keys(p.bondRules).length &&
+    p.cutoff === defaultCutoff &&
+    Number.isFinite(geometry.pairs[0].nearest) &&
+    geometry.pairs[0].nearest > geometry.pairs[0].max
+      ? geometry.pairs[0]
+      : null;
+  function showNearest() {
+    set("bondRules", {
+      [nearest.key]: { max: Math.ceil(nearest.nearest * 1e5) / 1e5 },
+    });
+  }
   const modeTitle = "Mode " + (b + 1) + " / " + m?.nb;
   const reps = p.ranges ? "Custom range" : p.reps.join(" × ");
   const disabled = !m?.types.length;
@@ -1233,7 +1305,11 @@ function App() {
             <button
               disabled={!m}
               className="btn primary"
-              onClick={() => open("Export")}
+              onClick={() => {
+                // Hold the current display basis if symmetry finishes mid-export.
+                setExportConventional(conventional);
+                open("Export");
+              }}
             >
               <Download />
               Export
@@ -1368,7 +1444,8 @@ function App() {
                       {full("crystal")}
                     </div>
                     <CellLine
-                      m={m}
+                      m={shown}
+                      conventional={conventional}
                       result={symmetry}
                       open={open}
                       catalog={s.catalogGroup}
@@ -1377,7 +1454,9 @@ function App() {
                       m={m}
                       g={geometry}
                       p={viewing}
-                      vector={currentVector}
+                      vector={motion}
+                      nearest={nearest}
+                      showNearest={showNearest}
                       api={api}
                     />
                     <div className="panelbottom player">
@@ -1442,10 +1521,8 @@ function App() {
                               "20 × 20 × 20",
                               "30 × 30 × 30",
                             ]
-                              .filter(
-                                (x) =>
-                                  countAtoms(m, x.split(" × ").map(Number)) <=
-                                  100000,
+                              .filter((x) =>
+                                repeatFits(x.split(" × ").map(Number)),
                               )
                               .concat(
                                 p.ranges
@@ -1677,12 +1754,17 @@ function App() {
                 Range,
                 p,
                 set,
-                vector: currentVector,
+                vector: motion,
               }}
             />
           )}
           {modal === "Structure details" && (
-            <CellDetails m={m} s={s} result={symmetry} />
+            <CellDetails
+              m={m}
+              s={s}
+              result={symmetry}
+              conventional={conventional}
+            />
           )}
           {modal === "Bond pairs" && geometry && (
             <BondPairs
@@ -1695,6 +1777,19 @@ function App() {
           )}
           {modal === "Structure settings" && (
             <>
+              <div className="field">
+                Display cell
+                {symmetry?.display ? (
+                  <Select
+                    label="Display cell"
+                    value={conventional ? "Conventional" : "Input"}
+                    options={["Input", "Conventional"]}
+                    set={chooseBasis}
+                  />
+                ) : (
+                  <b>Input</b>
+                )}
+              </div>
               <div className="field">
                 Supercell <b>{displayAtoms.toLocaleString("en-US")} atoms</b>
               </div>
@@ -1714,7 +1809,7 @@ function App() {
                           1,
                           Math.min(60, Math.trunc(+e.target.value)),
                         );
-                        if (countAtoms(m, r) <= 100000) set("reps", r);
+                        if (repeatFits(r)) set("reps", r);
                       }}
                     />
                   </label>
@@ -1724,7 +1819,13 @@ function App() {
                 Up to 100,000 displayed atoms. Bonds are hidden above 24,000
                 atoms.
               </p>
-              <Boundary key={p.reps.join(",")} m={m} p={p} change={change} />
+              <LineSettings p={p} change={change} colors={geometry?.colors} />
+              <Boundary
+                key={p.reps.join(",") + conventional}
+                m={shown}
+                p={viewing}
+                change={change}
+              />
               <div className="field">
                 Element colors
                 <Select

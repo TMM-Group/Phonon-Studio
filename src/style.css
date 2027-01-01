@@ -2732,3 +2732,36 @@ dialog.wide {
     font-size: 10.75px;
   }
 }
+
+/* Keep the active cell basis and the structure visible while editing lines. */
+.cellLine .basisLabel {
+  color: var(--muted);
+}
+.nearestHint {
+  position: absolute;
+  top: 5px;
+  left: 15px;
+  font-size: 12px;
+  background: var(--surface);
+  color: var(--mint);
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  padding: 5px 8px;
+}
+.nearestHint:hover {
+  border-color: var(--mint);
+}
+dialog[aria-label="Structure settings"] .boundarySettings {
+  border-top: 0;
+  padding-top: 0;
+}
+@media (min-width: 1120px) {
+  dialog[aria-label="Structure settings"] {
+    margin: auto 3.3vw auto auto;
+    max-height: 94dvh;
+  }
+  dialog[aria-label="Structure settings"]::backdrop {
+    background: #03061233;
+    backdrop-filter: none;
+  }
+}

@@ -1,0 +1,164 @@
+.lineSettings {
+  container-type: inline-size;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 13px;
+  padding-bottom: 13px;
+}
+.strokeTitle,
+.strokeToggle,
+.strokeExtra,
+.strokeColor {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.strokeTitle {
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.strokeTitle h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 620;
+}
+.strokeTitle button {
+  gap: 6px;
+  font-size: 13px;
+  color: var(--mint);
+  min-height: 30px;
+}
+.strokeTitle button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.strokeTitle button svg {
+  width: 15px;
+  height: 15px;
+}
+.strokeGroup {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px 12px;
+  padding: 9px 0 2px;
+}
+.strokeGroup + .strokeGroup {
+  border-top: 1px solid var(--thin);
+  margin-top: 13px;
+  padding-top: 13px;
+}
+.strokeToggle,
+.strokeExtra,
+.strokeColor,
+.strokeGroup input {
+  cursor: pointer;
+}
+.strokeGroup input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--mint);
+}
+.strokeToggle {
+  font-size: 14px;
+  font-weight: 570;
+}
+.strokeExtra {
+  font-size: 13px;
+  color: var(--sub);
+}
+.strokeSample {
+  width: min(88px, 100%);
+  height: 22px;
+  border-radius: 5px;
+  justify-self: center;
+  background: var(--input);
+  border: 1px solid var(--thin);
+}
+.strokeFields {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr) 105px;
+  align-items: center;
+  gap: 15px;
+}
+.strokeFields select {
+  width: 100%;
+  padding-left: 10px;
+  padding-right: 27px;
+  font-size: 13px;
+}
+.strokeFields .select svg {
+  right: 8px;
+  width: 15px;
+  height: 15px;
+}
+.strokeRange {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--sub);
+}
+.strokeValue {
+  color: var(--mint);
+  font-variant-numeric: tabular-nums;
+}
+.strokeRange input {
+  grid-column: 1 / -1;
+}
+.strokeColor {
+  justify-content: center;
+  color: var(--sub);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--input);
+  height: 34px;
+  font:
+    12px ui-monospace,
+    monospace;
+}
+.strokeColor:hover {
+  border-color: var(--mint);
+}
+.strokeColor input {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 4px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+.strokeColor input::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.strokeColor input::-webkit-color-swatch {
+  border: 0;
+}
+.strokeColor input::-moz-color-swatch {
+  border: 0;
+}
+.lineSettings [role="alert"] {
+  color: var(--note);
+  font-size: 13px;
+  margin-bottom: 0;
+}
+@container (max-width: 375px) {
+  .strokeGroup {
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+  }
+  .strokeExtra {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+  .strokeFields {
+    grid-template-columns: 1fr 105px;
+    gap: 8px 12px;
+  }
+  .strokeRange {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}

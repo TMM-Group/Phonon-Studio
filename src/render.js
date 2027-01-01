@@ -1,6 +1,28 @@
 import { dot } from "./data.js";
 import { modes } from "./crystal.js";
 import { imageModes } from "./polyhedra.js";
+// All lengths in this block are measured in the projected drawing plane.
+// The cell pen follows the image resolution. Bond diameter stays in Å.
+function strokeSettings(p, cell, scale, canvas) {
+  const unit = Math.min(canvas.width, canvas.height) / (450 * scale);
+  const width = cell ? (p.cellWidth ?? 1.4) * unit : (p.bondWidth ?? 0.21);
+  const color = cell ? (p.cellColor ?? "#9daec5") : (p.bondColor ?? "#a4b2ce");
+  const style = cell ? p.cellStyle : (p.bondStyle ?? "Cylinder");
+  const kind =
+    style === "Cylinder"
+      ? 0
+      : style === "Dashed"
+        ? 2
+        : style === "Dotted"
+          ? 3
+          : 1;
+  const pitch =
+    kind === 3
+      ? Math.max(2.1 * width, 5 * unit)
+      : Math.max(3.5 * width, 12 * unit);
+  const rgb = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255);
+  return { width, kind, pitch, color, rgb, split: !cell && p.bondSplit };
+}
 // Analytic sphere impostors and cylindrical strips. Only uniforms change on a frame.
 const vs = `#version 300 es
 precision highp float;
@@ -13,7 +35,13 @@ uniform highp sampler2D atoms;
 uniform int atomCount, siteCount, atomBase, imageStart, imageBase, faceBase;
 uniform ivec2 repeats;
 uniform vec3 wave;
-layout(location=1) in vec3 cell;
+layout(location=1) in vec3 cellA;
+layout(location=2) in vec3 cellB;
+uniform float penRadius;
+uniform vec3 penColor;
+uniform bool splitBond;
+flat out vec3 secondColor;
+flat out float span;
 out vec2 uv;
 out vec3 color;
 out float radius;
@@ -49,12 +77,11 @@ void main(){
  uv=corner;
  int i=gl_InstanceID;
  vec3 p;
- color=vec3(0.65,0.7,0.8); radius=0.;
+ color=penColor; secondColor=penColor; radius=0.; span=0.;
  if(kind==0){
   p=pos(i); radius=attr(i,0).w*size; p.xy+=corner*radius;
   color=attr(i,1).xyz;
- }else if(kind==3){
-  p=camera*cell;
+
  }else if(kind==4){
   vec4 face=texel(faceBase+i);
   p=pos(int(face[gl_VertexID]));
@@ -62,10 +89,17 @@ void main(){
   color=p; radius=face.w;
  }else{
   vec3 a,b;
-  if(kind==1){vec2 ends=texel(atomBase+2*atomCount+i).xy; a=pos(int(ends.x));b=pos(int(ends.y));radius=.105;}
-  else { vec3 v=camera*motion(i);a=camera*attr(i,0).xyz+v;b=a+v*arrow;radius=.05; }
+  radius=penRadius;
+  if(kind==3) {
+   a=camera*cellA; b=camera*cellB;
+  }else if(kind==1){
+   ivec2 ends=ivec2(texel(atomBase+2*atomCount+i).xy);
+   a=pos(ends.x); b=pos(ends.y);
+   if(splitBond){color=attr(ends.x,1).rgb; secondColor=attr(ends.y,1).rgb;}
+  }else { vec3 v=camera*motion(i);a=camera*attr(i,0).xyz+v;b=a+v*arrow;radius=.05; }
   vec2 delta=b.xy-a.xy;
-  vec2 perp=vec2(-delta.y,delta.x)/max(.00001,length(delta));
+  span=length(delta);
+  vec2 perp=vec2(-delta.y,delta.x)/max(.00001,span);
   p=mix(a,b,corner.x*.5+.5);p.xy+=perp*corner.y*radius*(kind==2?3.:1.);
  }
  gl_Position=vec4((p.xy-shift)*screen,-p.z/2000.,1.);
@@ -75,6 +109,10 @@ precision highp float;
 in vec2 uv;
 in vec3 color;
 in float radius;
+flat in vec3 secondColor;
+flat in float span;
+uniform highp int penStyle;
+uniform float pitch;
 uniform highp int kind;
 uniform float opacity, edgeWidth;
 uniform vec3 tint;
@@ -95,16 +133,27 @@ void main(){
   frag=vec4(rgb,gl_FrontFacing?a:a*.48);
   return;
  }
- if(kind==3){frag=vec4(.65,.73,.84,1);return;}
+
  if(kind==2){
   if(abs(uv.y)>(uv.x>.35?(1.-uv.x)/.65:.27))discard;
   frag=vec4(1.,.8,.27,1.);return;
  }
- if(kind==1){
-  float t=uv.y;
-  float d=sqrt(max(0.,1.-t*t));
-  frag=vec4(vec3(.24,.26,.32)+color*(.56*d+.32*t+.55*exp(-36.*(t-.38)*(t-.38))),1.);
-  gl_FragDepth-=radius*d/4000.;return;
+ if(kind==1 || kind==3){
+  // Center the pattern so a short projected edge never falls entirely in
+  // a gap. Each quad interpolates the actual depth of its two endpoints.
+  vec3 rgb=uv.x<0. ? color : secondColor;
+  if(penStyle>=2){
+   float along=mod(.5*uv.x*span+.5*pitch,pitch)-.5*pitch;
+   if(penStyle==2 && abs(along)>.3*pitch) discard;
+   if(penStyle==3 && length(vec2(along,uv.y*radius))>radius) discard;
+  }
+  if(penStyle==0){
+   float t=uv.y;
+   float d=sqrt(max(0.,1.-t*t));
+   rgb*=.38+.56*d+.32*t+.55*exp(-36.*(t-.38)*(t-.38));
+   gl_FragDepth-=radius*d/4000.;
+  }
+  frag=vec4(rgb,1.); return;
  }
  float rr=dot(uv,uv);if(rr>1.)discard;
  vec3 n=vec3(uv,sqrt(1.-rr));
@@ -151,6 +200,11 @@ export function renderer(canvas) {
       "phase",
       "size",
       "arrow",
+      "penColor",
+      "penStyle",
+      "splitBond",
+      "penRadius",
+      "pitch",
       "kind",
       "atomCount",
       "siteCount",
@@ -191,8 +245,12 @@ export function renderer(canvas) {
         gl.uniform2i(U.repeats, g.reps[1], g.reps[2]);
         gl.bindBuffer(gl.ARRAY_BUFFER, edges);
         gl.bufferData(gl.ARRAY_BUFFER, g.edges, gl.STATIC_DRAW);
-        gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
-        gl.vertexAttribDivisor(1, 0);
+        // Two xyz endpoints per instance. Native WebGL lines frequently
+        // support just one pixel, independent of the requested thickness.
+        for (const slot of [1, 2]) {
+          gl.vertexAttribPointer(slot, 3, gl.FLOAT, false, 24, (slot - 1) * 12);
+          gl.vertexAttribDivisor(slot, 1);
+        }
         modeWidth = Math.min(g.sites * 2, 1024);
         modeHeight = Math.ceil((g.sites * 2) / 1024);
         scratch = new Float32Array(modeWidth * modeHeight * 4);
@@ -288,13 +346,24 @@ export function renderer(canvas) {
         gl.uniform1i(U.kind, kind);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
       };
-      if (p.cell) {
+      const pen = (cell) => {
+        const s = strokeSettings(p, cell, scale, canvas);
+        gl.uniform3fv(U.penColor, s.rgb);
+        gl.uniform1f(U.penRadius, s.width / 2);
+        gl.uniform1i(U.penStyle, s.kind);
+        gl.uniform1i(U.splitBond, s.split ? 1 : 0);
+        gl.uniform1f(U.pitch, s.pitch);
+      };
+      if (p.cell && g.edges.length) {
+        pen(true);
         gl.enableVertexAttribArray(1);
-        gl.uniform1i(U.kind, 3);
-        gl.drawArrays(gl.LINES, 0, 24);
+        gl.enableVertexAttribArray(2);
+        draw(3, g.edges.length / 6);
         gl.disableVertexAttribArray(1);
+        gl.disableVertexAttribArray(2);
       }
       if (p.bonds && visible.bonds.length && p.style === "Ball and stick") {
+        pen(false);
         draw(1, visible.bonds.length / 2);
       }
       draw(0, visible.n);
@@ -364,22 +433,106 @@ function cpu(canvas) {
         ctx.lineTo(b[0], b[1]);
         ctx.stroke();
       };
-      if (p.cell)
+      const atomColor = (idx) =>
+        visible.atoms.subarray(7 * idx + 4, 7 * idx + 7);
+      const rgb = (values, brightness = 1) =>
+        "rgb(" +
+        Array.from(values, (v) => Math.round(255 * brightness * v)).join(",") +
+        ")";
+      const stroke = (a, b, s, i, j) => {
+        const dx = b[0] - a[0],
+          dy = b[1] - a[1];
+        const span = Math.hypot(dx, dy);
+        if (!span) return;
+        const width = s.width * scale;
+        if (s.kind === 0) {
+          const half = (start, end, color) => {
+            if (width < 1 || visible.n > 4000) {
+              line(start, end, rgb(color), width);
+              return;
+            }
+            const nx = (dy * width) / (2 * span),
+              ny = (-dx * width) / (2 * span);
+            const shade = ctx.createLinearGradient(
+              a[0] - nx,
+              a[1] - ny,
+              a[0] + nx,
+              a[1] + ny,
+            );
+            for (const [at, light] of [
+              [0, 0.15],
+              [0.5, 0.94],
+              [0.69, 1.55],
+              [0.83, 1.02],
+              [1, 0.7],
+            ]) {
+              shade.addColorStop(at, rgb(color, light));
+            }
+            line(start, end, shade, width);
+          };
+          if (s.split) {
+            const mid = [a[0] + dx / 2, a[1] + dy / 2];
+            half(a, mid, atomColor(i));
+            half(mid, b, atomColor(j));
+          } else half(a, b, s.rgb);
+          return;
+        }
+        let paint = s.color;
+        if (s.split) {
+          paint = ctx.createLinearGradient(a[0], a[1], b[0], b[1]);
+          paint.addColorStop(0.5, rgb(atomColor(i)));
+          paint.addColorStop(0.5, rgb(atomColor(j)));
+        }
+        if (s.kind >= 2) {
+          const pitch = s.pitch * scale,
+            dash = s.kind === 2 ? 0.6 * pitch : 0;
+          ctx.lineCap = s.kind === 3 ? "round" : "butt";
+          ctx.setLineDash([dash, pitch - dash]);
+          ctx.lineDashOffset = (dash - span) / 2;
+        }
+        line(a, b, paint, width);
+      };
+      // Canvas has no depth buffer. Sort crossing cell edges and bonds
+      // by midpoint depth when both layers are present. Keep the common
+      // bonds-only path allocation free.
+      const hasCells = p.cell && g.edges.length;
+      const hasBonds =
+        p.bonds && p.style === "Ball and stick" && visible.bonds.length;
+      const lines = hasCells && hasBonds ? [] : null;
+      const segment = (a, b, pen, i, j) => {
+        if (lines) lines.push({ a, b, pen, i, j, z: a[2] + b[2] });
+        else stroke(a, b, pen, i, j);
+      };
+      const resetPen = () => {
+        ctx.setLineDash([]);
+        ctx.lineDashOffset = 0;
+        ctx.lineCap = "butt";
+      };
+      const cell = hasCells && strokeSettings(p, true, scale, canvas);
+      const bond = hasBonds && strokeSettings(p, false, scale, canvas);
+      if (cell)
         for (let i = 0; i < g.edges.length; i += 6)
-          line(
+          segment(
             project(g.edges.subarray(i, i + 3)),
             project(g.edges.subarray(i + 3, i + 6)),
-            "#abc",
-            1.3,
+            cell,
           );
-      if (p.bonds && p.style === "Ball and stick")
-        for (let i = 0; i < visible.bonds.length; i += 2)
-          line(
-            coords[visible.bonds[i]],
-            coords[visible.bonds[i + 1]],
-            "#96a2b8",
-            scale * 0.19,
-          );
+      if (bond)
+        for (let k = 0; k < visible.bonds.length; k += 2) {
+          const i = visible.bonds[k],
+            j = visible.bonds[k + 1];
+          segment(coords[i], coords[j], bond, i, j);
+        }
+      if (lines) {
+        let previous;
+        for (const { a, b, pen, i, j } of lines.sort((a, b) => a.z - b.z)) {
+          if (previous !== pen && previous?.kind >= 2 && pen.kind < 2)
+            resetPen();
+          stroke(a, b, pen, i, j);
+          previous = pen;
+        }
+      }
+      if (cell?.kind >= 2 || bond?.kind >= 2) resetPen();
       if (g.poly?.count) {
         const { faces, tint } = g.poly;
         const ordered = Array.from(

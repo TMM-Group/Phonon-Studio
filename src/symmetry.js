@@ -1,3 +1,4 @@
+import { conventionalDisplay } from "./displayCell.js";
 import names from "./spacegroups.js";
 
 export const symbol = (n) =>
@@ -52,6 +53,7 @@ export function analyzeInput(analyze, { lattice, types, pos }) {
   );
   const b = r.std_cell.lattice.basis;
   return {
+    display: conventionalDisplay({ lattice, types, pos }, r),
     number: r.number,
     conventional: parameters([b.slice(0, 3), b.slice(3, 6), b.slice(6, 9)]),
     sites: r.std_cell.positions.length,
