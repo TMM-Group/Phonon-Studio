@@ -1,4 +1,5 @@
-import React, { useState, useRef } from "react";
+import { recordMode } from "./recordMode.js";
+import React, { useState, useRef, useEffect, useMemo } from "react";
 import CrystalExport from "./CrystalExport.jsx";
 import { Plot, themes } from "./Chart.jsx";
 import { credit } from "./catalog.js";
@@ -54,11 +55,21 @@ export default function Export({
   Toggle,
   Range,
   p,
-  set,
   selection,
   vector,
 }) {
-  const ref = useRef();
+  const ref = useRef(),
+    capture = useRef(null);
+  useEffect(() => () => capture.current?.abort(), []);
+  // Capture once on entry, even when the user visits Dispersion first.
+  // A selected eigenvector may still be arriving from the worker.
+  const [snapshot] = useState(() => api.current?.scene());
+  const scene = useMemo(
+    () => snapshot && { ...snapshot, mode: vector },
+    [snapshot, vector],
+  );
+  const [axes, setAxes] = useState(true);
+  const [arrows, show] = useState(() => !!(m.vectors && p.vectors));
   const [kind, choose] = useState("Dispersion"),
     [fmt, format] = useState("SVG"),
     [theme, style] = useState("Journal"),
@@ -90,25 +101,13 @@ export default function Export({
       } else if (kind === "Citation") {
         save(new Blob([cite + "\n"], { type: "text/plain" }), base + ".txt");
       } else if (kind === "Mode video") {
-        const canvas = api.current.canvas;
-        const stream = canvas.captureStream(30);
-        const recorder = new MediaRecorder(stream, {
-          mimeType: "video/webm",
-          videoBitsPerSecond: 8500000,
-        });
-        const parts = [];
-        recorder.ondataavailable = (e) => parts.push(e.data);
-        const result = new Promise((ok, no) => {
-          recorder.onstop = () => ok(new Blob(parts, { type: "video/webm" }));
-          recorder.onerror = no;
-        });
-        recorder.start();
-        set("play", true);
-        await new Promise((r) => setTimeout(r, 5000));
-        recorder.stop();
-        stream.getTracks().forEach((t) => t.stop());
-        set("play", p.play);
-        save(await result, base + ".webm");
+        const controller = new AbortController();
+        capture.current = controller;
+        const movie = await recordMode(
+          { ...scene, p: { ...scene.p, vectors: arrows } },
+          { axes, signal: controller.signal },
+        );
+        if (!controller.signal.aborted) save(movie, base + ".webm");
       } else {
         const el = ref.current.querySelector("svg").cloneNode(true);
         const desc = document.createElementNS(el.namespaceURI, "desc");
@@ -169,8 +168,9 @@ export default function Export({
         }
       }
     } catch (e) {
-      fail(e.message);
+      if (e.name !== "AbortError") fail(e.message);
     } finally {
+      capture.current = null;
       work(false);
     }
   }
@@ -200,8 +200,11 @@ export default function Export({
           key={kind}
           animated={kind === "Mode GIF"}
           {...{
-            api,
-            vector,
+            scene,
+            axes,
+            setAxes,
+            arrows,
+            show,
             m,
             selection,
             Select,
@@ -283,10 +286,26 @@ export default function Export({
         </>
       )}
       {kind === "Mode video" && (
-        <p>
-          Record 5 seconds of the current mode as WebM. Leave this window active
-          during capture.
-        </p>
+        <>
+          <div className="field exportLayers">
+            <Toggle
+              label="Lattice axes"
+              on={axes}
+              set={setAxes}
+              disabled={busy}
+            />
+            <Toggle
+              label="Displacement arrows"
+              on={arrows}
+              set={show}
+              disabled={busy}
+            />
+          </div>
+          <p>
+            Record 5 seconds of the current mode as WebM. Leave this window
+            active during capture.
+          </p>
+        </>
       )}
       {kind === "Data table" && (
         <p>
@@ -315,7 +334,11 @@ export default function Export({
           {copied ? "Copied" : "Copy citation"}
         </button>
         {!crystal && (
-          <button className="btn primary" disabled={busy} onClick={exportFile}>
+          <button
+            className="btn primary"
+            disabled={busy || (kind === "Mode video" && !scene?.mode)}
+            onClick={exportFile}
+          >
             <Download />
             {busy
               ? "Preparing…"

@@ -775,9 +775,9 @@ function Docs({ m, s, api, close }) {
       </p>
       <h3>Crystal figures</h3>
       <p>
-        Use a, b or c beside the orientation indicator to view the crystal along
-        a lattice vector. The axes follow the displayed cell. For Cartesian
-        directions, open Structure settings → Cartesian view.
+        Use a, b or c in the upper left to view the crystal along a lattice
+        vector. The axes follow the displayed cell. For Cartesian directions,
+        open Structure settings → Cartesian view.
       </p>
       <p>
         Under Structure settings → Line styles, choose Bicolor cylinder to split
@@ -790,9 +790,15 @@ function Docs({ m, s, api, close }) {
         limits in Å. Use Only to isolate one pair. These controls change the
         drawing and figures while preserving the original calculation. Toggle
         Polyhedra and choose a center and neighbor shell in Structure settings.
-        Export → Crystal image gives a print-resolution PNG or an SVG with
-        editable arrows over a raster crystal. Mode GIF renders a complete
-        cycle. Auto phase selects the largest combined projected displacement.
+      </p>
+      <p>
+        Export pauses the current frame. Crystal image, Mode GIF and Mode video
+        follow the Vectors switch and include a small a, b, c orientation
+        marker. Turn off Lattice axes for a clean figure. Still images without
+        arrows show equilibrium positions. With arrows, use Current frame to
+        return to the captured phase or Auto phase for the largest combined
+        projected displacement. SVG keeps editable arrows and lattice axes over
+        a high-resolution crystal layer.
       </p>
       <h3>Sources and reuse</h3>
       <p>
@@ -1175,12 +1181,7 @@ function App() {
   };
   // Opening the library must not redraw an unchanged static supercell.
   const playing =
-    !credits &&
-    !!m?.vectors &&
-    p.play &&
-    wide !== "plot" &&
-    !busy &&
-    (!modal || modal === "Export");
+    !credits && !!m?.vectors && p.play && wide !== "plot" && !busy && !modal;
   const viewing = useMemo(
     () => ({
       ...p,
@@ -1756,7 +1757,6 @@ function App() {
                 Toggle,
                 Range,
                 p,
-                set,
                 vector: motion,
               }}
             />

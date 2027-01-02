@@ -33,7 +33,16 @@ test("Direct lattice views survive mode changes and release on drag, reset or a 
   await page.setViewportSize({ width: 320, height: 740 });
   await button("View along c").click();
   await expect(active).toHaveText("c");
+  await button("Polyhedra").click();
+  await expect(page.locator(".notice")).toBeVisible();
+  const bounds = await scene.boundingBox();
   const keys = await page.locator(".axisButtons").boundingBox();
+  const compass = await page.locator(".viewport .axis").boundingBox();
+  const notice = await page.locator(".notice").boundingBox();
   const legend = await page.locator(".species").boundingBox();
-  expect(keys.x + keys.width).toBeLessThanOrEqual(legend.x);
+  expect(keys.x - bounds.x).toBeLessThan(20);
+  expect(keys.y - bounds.y).toBeLessThan(12);
+  expect(keys.x + keys.width).toBeLessThanOrEqual(notice.x);
+  expect(compass.y + compass.height).toBeCloseTo(bounds.y + bounds.height, 0);
+  expect(compass.x + compass.width).toBeLessThanOrEqual(legend.x);
 });

@@ -1,4 +1,13 @@
 import { dot } from "./data.js";
+import {
+  arrowPath,
+  arrowGain,
+  arrowInk,
+  hiddenFraction,
+  headRadius,
+  headStart,
+  stemFraction,
+} from "./displacement.js";
 import { modes } from "./crystal.js";
 import { imageModes } from "./polyhedra.js";
 // All lengths in this block are measured in the projected drawing plane.
@@ -96,11 +105,11 @@ void main(){
    ivec2 ends=ivec2(texel(atomBase+2*atomCount+i).xy);
    a=pos(ends.x); b=pos(ends.y);
    if(splitBond){color=attr(ends.x,1).rgb; secondColor=attr(ends.y,1).rgb;}
-  }else { vec3 v=camera*motion(i);a=camera*attr(i,0).xyz+v;b=a+v*arrow;radius=.05; }
+  }else { vec3 v=camera*motion(i);a=camera*attr(i,0).xyz+v;b=a+v*arrow;radius=${headRadius}; }
   vec2 delta=b.xy-a.xy;
   span=length(delta);
   vec2 perp=vec2(-delta.y,delta.x)/max(.00001,span);
-  p=mix(a,b,corner.x*.5+.5);p.xy+=perp*corner.y*radius*(kind==2?3.:1.);
+  p=mix(a,b,corner.x*.5+.5);p.xy+=perp*corner.y*radius;
  }
  gl_Position=vec4((p.xy-shift)*screen,-p.z/2000.,1.);
 }`;
@@ -135,8 +144,9 @@ void main(){
  }
 
  if(kind==2){
-  if(abs(uv.y)>(uv.x>.35?(1.-uv.x)/.65:.27))discard;
-  frag=vec4(1.,.8,.27,1.);return;
+  float f=.5*uv.x+.5;
+  if(abs(uv.y)>(f>${headStart}?(1.-f)/(1.-${headStart}):${stemFraction}))discard;
+  frag=vec4(color,1.);return;
  }
  if(kind==1 || kind==3){
   // Center the pattern so a short projected edge never falls entirely in
@@ -341,7 +351,7 @@ export function renderer(canvas) {
       const amplitude = mode ? p.amplitude : 0;
       gl.uniform2f(U.phase, Math.cos(t) * amplitude, Math.sin(t) * amplitude);
       gl.uniform1f(U.size, p.size);
-      gl.uniform1f(U.arrow, 6);
+      gl.uniform1f(U.arrow, arrowGain * (p.arrowScale ?? 1));
       const draw = (kind, n) => {
         gl.uniform1i(U.kind, kind);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
@@ -367,7 +377,17 @@ export function renderer(canvas) {
         draw(1, visible.bonds.length / 2);
       }
       draw(0, visible.n);
-      if (p.vectors && amplitude) draw(2, g.n);
+      if (p.vectors && amplitude) {
+        // For the editable SVG layer, keep the exact depth buffer from the
+        // opaque scene but emit only the visible arrow fragments in white.
+        if (p.arrowMask) gl.clear(gl.COLOR_BUFFER_BIT);
+        const ink = p.arrowMask ? "#ffffff" : (p.arrowColor ?? arrowInk);
+        gl.uniform3fv(
+          U.penColor,
+          [1, 3, 5].map((i) => parseInt(ink.slice(i, i + 2), 16) / 255),
+        );
+        draw(2, g.n);
+      }
       if (g.poly?.count) {
         // Opaque objects retain depth. Draw translucent back faces first,
         // then front faces. The lattice and arrows stay depth-tested.
@@ -377,9 +397,9 @@ export function renderer(canvas) {
         gl.depthMask(false);
         gl.enable(gl.BLEND);
         gl.blendFuncSeparate(
-          gl.SRC_ALPHA,
+          p.arrowMask ? gl.ZERO : gl.SRC_ALPHA,
           gl.ONE_MINUS_SRC_ALPHA,
-          gl.ONE,
+          p.arrowMask ? gl.ZERO : gl.ONE,
           gl.ONE_MINUS_SRC_ALPHA,
         );
         gl.enable(gl.CULL_FACE);
@@ -577,6 +597,7 @@ function cpu(canvas) {
           if (mask & 4) line(a, b, stroke, width);
         }
       }
+      if (p.arrowMask) ctx.clearRect(0, 0, w, h);
       for (let i of coords
         .map((_, i) => i)
         .sort((a, b) => coords[a][2] - coords[b][2])) {
@@ -602,21 +623,30 @@ function cpu(canvas) {
         }
         ctx.beginPath();
         ctx.arc(x, y, s, 0, Math.PI * 2);
+        if (p.arrowMask) ctx.globalCompositeOperation = "destination-out";
         ctx.fillStyle = paint;
         ctx.fill();
-        if (p.vectors && i < g.n) {
-          const a = move(i),
-            b = [x + dot(a, r[0]) * scale * 6, y - dot(a, r[1]) * scale * 6];
-          line([x, y], b, "#ffcf54", 2);
-          const ang = Math.atan2(b[1] - y, b[0] - x);
-          if (Math.hypot(b[0] - x, b[1] - y) > 5)
-            for (let d of [-0.45, 0.45])
-              line(
-                b,
-                [b[0] - 7 * Math.cos(ang + d), b[1] - 7 * Math.sin(ang + d)],
-                "#ffcf54",
-                2,
-              );
+        if (p.arrowMask) ctx.globalCompositeOperation = "source-over";
+        if (p.vectors && mode && p.amplitude && i < g.n) {
+          const a = move(i);
+          const gain = scale * arrowGain * (p.arrowScale ?? 1);
+          const dx = dot(a, r[0]) * gain;
+          const dy = -dot(a, r[1]) * gain;
+          const dz = dot(a, r[2]) * gain;
+          const path = arrowPath(
+            x,
+            y,
+            dx,
+            dy,
+            scale,
+            hiddenFraction(dx, dy, dz, s),
+          );
+          if (path) {
+            ctx.fillStyle = p.arrowMask
+              ? "#ffffff"
+              : (p.arrowColor ?? arrowInk);
+            ctx.fill(new Path2D(path));
+          }
         }
       }
     },

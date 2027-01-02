@@ -1,20 +1,35 @@
-/* Keep the direct-lattice controls together, clear of the element key. */
+/* Camera controls are HTML only. The lower compass is drawn with the
+   displayed lattice basis and shared with exported figures. */
 .viewport .axisViews {
   position: absolute;
-  left: 12px;
-  bottom: 0;
+  top: 4px;
+  left: 16px;
+  right: 16px;
   display: flex;
   align-items: center;
-  gap: 6px;
+  justify-content: space-between;
+  gap: 12px;
   pointer-events: none;
 }
-.axisViews .axis {
+.axisViews .notice,
+.axisViews .nearestHint {
   position: static;
+  text-align: right;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.axisViews .nearestHint {
+  pointer-events: auto;
+}
+.viewport .axis {
+  left: 12px;
+  bottom: 0;
   width: 64px;
   height: 64px;
 }
 .axisButtons {
   display: flex;
+  flex: none;
   gap: 2px;
   padding: 2px;
   background: color-mix(in srgb, var(--surface) 92%, transparent);
@@ -40,21 +55,27 @@
   background: color-mix(in srgb, var(--mint) 19%, transparent);
 }
 .viewport .species {
-  max-width: min(75%, calc(100% - 216px));
+  max-width: min(75%, calc(100% - 110px));
 }
 @media (max-width: 560px), (max-height: 480px) {
   .viewport .axisViews {
-    left: 5px;
-    gap: 3px;
+    left: 10px;
+    right: 10px;
+    gap: 8px;
   }
-  .axisViews .axis {
+  .axisViews .notice,
+  .axisViews .nearestHint {
+    font-size: 11px;
+  }
+  .viewport .axis {
+    left: 5px;
     width: 52px;
     height: 52px;
   }
   .viewport .species {
     gap: 6px 10px;
     bottom: 17px;
-    max-width: calc(100% - 180px);
+    max-width: calc(100% - 83px);
   }
 }
 @media (pointer: coarse) {
@@ -62,13 +83,9 @@
     height: 32px;
   }
 }
-
 @media (max-width: 350px) {
   .axisButtons button {
     width: 26px;
-  }
-  .viewport .species {
-    max-width: calc(100% - 164px);
   }
   .viewport .species span {
     gap: 4px;

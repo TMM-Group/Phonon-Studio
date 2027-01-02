@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useMemo, useState } from "react";
 import { Download } from "lucide-react";
 import { bestPhase, createFigure, crystalSVG, encodeCycle } from "./figure.js";
+import { arrowInk, phaseDegrees } from "./displacement.js";
 
 const colors = {
+  Viewer: arrowInk,
   Crimson: "#cf183f",
   Blue: "#135de2",
   Amber: "#ffab19",
@@ -16,8 +18,11 @@ const backgrounds = {
 };
 
 export default function CrystalExport({
-  api,
-  vector,
+  scene,
+  axes,
+  setAxes,
+  arrows,
+  show,
   m,
   selection,
   animated,
@@ -38,39 +43,31 @@ export default function CrystalExport({
     [density, dpi] = useState("600 dpi"),
     [gifWidth, gifSize] = useState("1280 px"),
     [frames, setFrames] = useState("24"),
-    [arrows, show] = useState(!!m.vectors),
-    [ink, setInk] = useState("Crimson"),
-    [length, setLength] = useState(1.25),
+    [ink, setInk] = useState("Viewer"),
+    [length, setLength] = useState(1),
     [angle, setAngle] = useState(null),
     [count, setCount] = useState(null),
     [progress, report] = useState(0);
   const preview = useRef(null),
     task = useRef(null);
-  const scene = useMemo(() => {
-    const current = api.current?.scene();
-    return current ? { ...current, mode: vector } : null;
-  }, [api, vector]);
-  const phaseAuto = useMemo(
-    () => (scene ? bestPhase(scene.g, scene.rot, scene.mode) : 0),
-    [scene],
-  );
-  const phase = angle ?? phaseAuto;
+  const phase = angle ?? phaseDegrees(scene?.phase ?? 0);
   const options = useMemo(
     () => ({
       background: backgrounds[style],
       color: colors[ink],
       arrows,
+      axes,
       length,
       animated,
     }),
-    [style, ink, arrows, length, animated],
+    [style, ink, arrows, axes, length, animated],
   );
   const mm = parseInt(width),
     resolution = parseInt(density),
     pixels = animated
       ? parseInt(gifWidth)
       : Math.round((mm * resolution) / 25.4);
-  const waiting = !scene || (!!m.vectors && !vector);
+  const waiting = !scene || ((arrows || animated) && !scene.mode);
   const settings = useRef(null);
   useEffect(() => {
     if (waiting) return;
@@ -111,17 +108,19 @@ export default function CrystalExport({
       const { i, b } = selection;
       const description =
         cite +
-        (m.vectors
+        (m.vectors && (arrows || animated)
           ? " q = (" +
             m.q[i].join(", ") +
             "), branch " +
             (b + 1) +
             ", phase " +
-            phase +
+            Number(phase.toFixed(5)) +
             " degrees."
           : " Static crystal.") +
         (arrows
-          ? " Arrows show projected displacements in relative units."
+          ? " Arrows show projected displacements at " +
+            length +
+            "× viewer scale."
           : "");
       const filename =
         base + (m.vectors ? "-q" + (i + 1) + "-b" + (b + 1) : "");
@@ -143,13 +142,13 @@ export default function CrystalExport({
       work(false);
     }
   }
-  const invisible = arrows && count === 0;
+  const invisible = arrows && !animated && count === 0;
   return (
     <>
       <fieldset className="figureOptions" disabled={busy}>
         <div
           className="modePreview"
-          style={{ backgroundColor: options.background ?? "var(--input)" }}
+          style={{ backgroundColor: options.background ?? "#ffffff" }}
         >
           <canvas
             width="640"
@@ -231,19 +230,25 @@ export default function CrystalExport({
             set={theme}
           />
         </div>
+        <div className="field exportLayers">
+          <Toggle label="Lattice axes" on={axes} set={setAxes} />
+          {m.vectors && (
+            <Toggle label="Displacement arrows" on={arrows} set={show} />
+          )}
+        </div>
         {m.vectors && (
           <>
-            <div className="field">
-              <Toggle label="Displacement arrows" on={arrows} set={show} />
-              {arrows && (
+            {arrows && (
+              <div className="field">
+                Arrow color
                 <Select
                   label="Arrow color"
                   options={Object.keys(colors)}
                   value={ink}
                   set={setInk}
                 />
-              )}
-            </div>
+              </div>
+            )}
             {arrows && (
               <div className="field">
                 Arrow scale
@@ -260,22 +265,38 @@ export default function CrystalExport({
             )}
             {(arrows || animated) && (
               <div className="field">
-                <button
-                  className="inline"
-                  title="Use the strongest projected phase"
-                  onClick={() => setAngle(null)}
-                >
-                  Auto phase
-                </button>
+                Phase
                 <Range
                   label="Phase in degrees"
                   min={0}
                   max={360}
                   step={1}
-                  value={phase}
+                  value={Math.round(phase)}
                   set={setAngle}
                 />
-                <b>{phase}°</b>
+                <b>{Math.round(phase)}°</b>
+              </div>
+            )}
+            {(arrows || animated) && (
+              <div className="phaseChoices">
+                <button
+                  type="button"
+                  className="inline"
+                  onClick={() => setAngle(null)}
+                >
+                  Current frame
+                </button>
+                <button
+                  type="button"
+                  className="inline"
+                  title="Use the strongest projected phase"
+                  disabled={waiting}
+                  onClick={() =>
+                    setAngle(bestPhase(scene.g, scene.rot, scene.mode))
+                  }
+                >
+                  Auto phase
+                </button>
               </div>
             )}
           </>
@@ -285,16 +306,19 @@ export default function CrystalExport({
         <p role="status">Waiting for the selected mode…</p>
       ) : invisible ? (
         <p role="alert">
-          No visible arrows at this phase. Adjust phase or rotate the crystal.
+          {scene.p.amplitude === 0
+            ? "Amplitude is zero. Increase it in the viewer to show motion."
+            : "Arrows may be hidden inside the atoms. Try Auto phase or a longer arrow scale."}
         </p>
       ) : (
         <p>
           {animated
             ? "One repeating cycle at the current orientation. Motion is illustrative, including for imaginary frequencies."
             : fmt === "SVG"
-              ? "Editable arrow paths over a high-resolution PNG crystal layer."
-              : "The equilibrium structure is fitted to the frame at the current orientation."}
-          {arrows && " Arrows show projected displacements at relative scale."}
+              ? "High-resolution crystal layer with editable annotations."
+              : arrows
+                ? "Arrows follow the displaced atoms at the selected phase."
+                : "Equilibrium positions at the current orientation."}
         </p>
       )}
       <div className="figureSave">
@@ -305,7 +329,7 @@ export default function CrystalExport({
         ) : null}
         <button
           className="btn primary"
-          disabled={busy || waiting || (invisible && !animated)}
+          disabled={busy || waiting}
           onClick={download}
         >
           <Download />

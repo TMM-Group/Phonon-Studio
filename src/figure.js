@@ -1,6 +1,15 @@
 import { fit, modes } from "./crystal.js";
-import { imageModes } from "./polyhedra.js";
+import { drawCompass } from "./latticeCompass.js";
+import {
+  arrowPath,
+  arrowGain,
+  arrowInk,
+  headRadius,
+  hiddenFraction,
+} from "./displacement.js";
 import { renderer } from "./render.js";
+
+export { arrowPath };
 
 const project = (axis, v, k) =>
   axis[0] * v[k] + axis[1] * v[k + 1] + axis[2] * v[k + 2];
@@ -10,7 +19,7 @@ const tau = 2 * Math.PI;
 // phase of zero can hide an entire mode with purely imaginary components.
 export function bestPhase(g, rot, mode) {
   if (!mode) return 0;
-  const u = imageModes(g, modes(g, mode.vector, mode.q), mode);
+  const u = modes(g, mode.vector, mode.q);
   let a = 0,
     b = 0;
   for (let i = 0; i < u.length; i += 6)
@@ -23,75 +32,75 @@ export function bestPhase(g, rot, mode) {
   return (Math.round((Math.atan2(-b, a) * 90) / Math.PI) + 360) % 360;
 }
 
-export function arrowPath(x, y, dx, dy, size) {
-  const len = Math.hypot(dx, dy);
-  if (len < size * 0.015) return null;
-  const head = Math.min(len * 0.46, size * 0.29),
-    stem = head * 0.16,
-    wing = head * 0.45;
-  const point = (l, w) =>
-    [
-      (x + (l * dx - w * dy) / len).toFixed(2),
-      (y + (l * dy + w * dx) / len).toFixed(2),
-    ].join(" ");
-  return (
-    "M" +
-    [
-      point(0, stem),
-      point(len - head, stem),
-      point(len - head, wing),
-      point(len, 0),
-      point(len - head, -wing),
-      point(len - head, -stem),
-      point(0, -stem),
-    ].join("L") +
-    "Z"
-  );
-}
-
 export function createFigure(scene, width, options) {
-  const { g, rot, p, mode } = scene;
-  const { background, color, arrows, length, animated } = options;
+  const { g, rot, p, mode, lattice } = scene;
+  const {
+    background,
+    color = arrowInk,
+    arrows = p.vectors,
+    length = 1,
+    animated,
+    axes = true,
+  } = options;
   const src = document.createElement("canvas"),
     out = document.createElement("canvas");
   const height = Math.round(width * 0.75);
   src.width = out.width = width;
   src.height = out.height = height;
   const ctx = out.getContext("2d", { willReadFrequently: animated });
-  const amplitude = animated ? p.amplitude || 0.16 : 0;
+  // Plain stills show the equilibrium crystal. Vector snapshots use the
+  // exact same displaced positions, gain and phase as the on-screen frame.
+  const amplitude = mode && (animated || arrows) ? p.amplitude : 0;
+  const useArrows = !!(arrows && amplitude);
   const size =
     p.radius *
     (p.style === "Space filling" ? 2.04 : p.style === "Points" ? 0.48 : 1);
   const visible = g.poly?.fit ?? g;
   const box = fit(visible, rot, width, height, p.cell);
-  const useArrows = arrows && !!mode;
-  const u = useArrows
-    ? imageModes(g, modes(g, mode.vector, mode.q), mode)
-    : null;
-  // Fit every phase using the complex-vector norm bound. Keep an invariant
-  // camera throughout the cycle, including atoms across cell boundaries.
+  const u = useArrows ? modes(g, mode.vector, mode.q) : null;
+  const gain = length * arrowGain;
+  const drawAxes = axes && lattice;
+  const side = height * 0.155,
+    pad = height * 0.02;
+  // Guarantee clear space for the compass, moving the model right only
+  // when the normal fit would extend into the left margin.
+  const reserved = drawAxes ? side + 2 * pad : 0;
+  let halfWidth = 0;
   for (let i = 0; i < visible.n; i++) {
     const margin =
       amplitude +
-      Math.max(visible.atoms[7 * i + 3] * size, useArrows ? length : 0);
+      Math.max(
+        visible.atoms[7 * i + 3] * size,
+        useArrows && i < g.n ? gain * amplitude + headRadius : 0,
+      );
     for (let j = 0; j < 2; j++) {
       const reach =
         Math.abs(project(rot[j], visible.atoms, 7 * i) - box[j + 1]) + margin;
-      box[0] = Math.min(box[0], (0.46 * (j ? height : width)) / reach);
+      if (j === 0) halfWidth = Math.max(halfWidth, reach);
+      else box[0] = Math.min(box[0], (0.46 * height) / reach);
     }
   }
+  if (p.cell)
+    for (let i = 0; i < g.edges.length; i += 3)
+      halfWidth = Math.max(
+        halfWidth,
+        Math.abs(project(rot[0], g.edges, i) - box[1]) + 0.1,
+      );
+  box[0] = Math.min(box[0], (width * 0.95 - reserved) / (2 * halfWidth));
+  box[1] -= Math.max(0, reserved + halfWidth * box[0] - width / 2) / box[0];
   const [scale, cx, cy] = box;
-  const line = Math.min(width * 0.0017, scale * length * 0.032);
-  const stroke = color === "#ffffff" ? "#172134" : "#ffffff";
   const engine = renderer(src);
   const gl = engine.gpu ? src.getContext("webgl2") : null;
-  const params = { ...p, vectors: false, amplitude, size };
-  function frame(degrees, svg = false) {
-    // Frozen scans use Re[u exp(i phase)]. Playback advances as exp(−iωt).
-    const t = (-tau * degrees) / 360,
-      c = Math.cos(t),
-      s = Math.sin(t);
-    engine.draw(g, mode, rot, box, params, t);
+  const params = {
+    ...p,
+    vectors: useArrows,
+    amplitude,
+    size,
+    arrowColor: color,
+    arrowScale: length,
+  };
+  function draw(settings, t) {
+    engine.draw(g, mode, rot, box, settings, t);
     if (
       gl &&
       (gl.isContextLost() ||
@@ -101,56 +110,85 @@ export function createFigure(scene, width, options) {
       throw Error(
         "This device could not render the requested size. Choose a lower resolution.",
       );
+  }
+  function frame(degrees, svg = false) {
+    // The export slider uses Re[u exp(i phase)]. Viewer time increases
+    // with exp(−iωt), so convert once and use it for atoms and arrows.
+    const t = (-tau * degrees) / 360;
+    draw(svg ? { ...params, vectors: false } : params, t);
     ctx.clearRect(0, 0, width, height);
     if (background) {
       ctx.fillStyle = background;
       ctx.fillRect(0, 0, width, height);
     }
     ctx.drawImage(src, 0, 0);
-    ctx.strokeStyle = stroke;
-    ctx.fillStyle = color;
-    ctx.lineWidth = line;
-    ctx.lineJoin = "round";
-    let paths = "",
+    let svgLayer = "",
       count = 0;
-    if (u)
-      for (let i = 0; i < visible.n; i++) {
-        const shift = (a) =>
-          c * project(a, u, i * 6) + s * project(a, u, i * 6 + 3);
-        const vx = scale * shift(rot[0]),
-          vy = -scale * shift(rot[1]);
-        const x =
-          width / 2 +
-          scale * (project(rot[0], visible.atoms, i * 7) - cx) +
-          amplitude * vx;
-        const y =
-          height / 2 -
-          scale * (project(rot[1], visible.atoms, i * 7) - cy) +
-          amplitude * vy;
-        const d = arrowPath(x, y, length * vx, length * vy, scale * length);
-        if (!d) continue;
-        count++;
-        if (svg) paths += '<path id="site-' + (i + 1) + '" d="' + d + '"/>';
-        else {
-          const arrow = new Path2D(d);
-          ctx.stroke(arrow);
-          ctx.fill(arrow);
+    if (u && (svg || !animated)) {
+      const c = Math.cos(t),
+        s = Math.sin(t);
+      let paths = "";
+      // As in the viewer, periodic shell helpers complete polyhedra but
+      // do not introduce additional displacement arrows.
+      for (let i = 0; i < g.n; i++) {
+        const motion = (a) =>
+          scale *
+          amplitude *
+          (c * project(a, u, i * 6) + s * project(a, u, i * 6 + 3));
+        const vx = motion(rot[0]),
+          vy = -motion(rot[1]),
+          vz = motion(rot[2]);
+        const dx = gain * vx,
+          dy = gain * vy,
+          dz = gain * vz;
+        if (Math.hypot(dx, dy) < 1e-6 * scale) continue;
+        if (hiddenFraction(dx, dy, dz, g.atoms[7 * i + 3] * size * scale) < 1)
+          count++;
+        if (!svg) {
+          if (count) break;
+          continue;
         }
+        const x =
+          width / 2 + scale * (project(rot[0], g.atoms, 7 * i) - cx) + vx;
+        const y =
+          height / 2 - scale * (project(rot[1], g.atoms, 7 * i) - cy) + vy;
+        const d = arrowPath(x, y, dx, dy, scale);
+        if (d) paths += '<path id="site-' + (i + 1) + '" d="' + d + '"/>';
       }
-    return {
-      count,
-      canvas: out,
-      svgLayer:
-        '<g id="displacement-arrows" fill="' +
-        color +
-        '" stroke="' +
-        stroke +
-        '" stroke-width="' +
-        line +
-        '" stroke-linejoin="round" paint-order="stroke fill">' +
-        paths +
-        "</g>",
-    };
+      if (svg && paths) {
+        // Keep each vector editable while preserving the same occlusion by
+        // atoms and bonds as the raster export. No arrows are baked into the
+        // underlying crystal. The mask is rendered at the chosen print DPI.
+        draw({ ...params, arrowMask: true }, t);
+        const dims =
+          ' x="0" y="0" width="' + width + '" height="' + height + '"';
+        svgLayer =
+          '<defs><mask id="arrow-visibility" maskUnits="userSpaceOnUse"' +
+          dims +
+          ">" +
+          "<image" +
+          dims +
+          ' xlink:href="' +
+          src.toDataURL("image/png") +
+          '"/></mask></defs>' +
+          '<g id="displacement-arrows" mask="url(#arrow-visibility)" fill="' +
+          color +
+          '">' +
+          paths +
+          "</g>";
+      }
+    }
+    if (drawAxes) {
+      const layer = drawCompass(ctx, lattice, rot, {
+        x: pad,
+        y: height - pad - side,
+        size: side,
+        light: background !== "#0d141e",
+        svg,
+      });
+      if (svg) svgLayer += layer;
+    }
+    return { count, canvas: out, svgLayer };
   }
   function dispose() {
     engine.dispose();

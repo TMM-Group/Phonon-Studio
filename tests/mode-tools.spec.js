@@ -21,6 +21,7 @@ test("Polyhedra and high-resolution PNG, editable arrows and GIF", async ({
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");
+  await page.getByRole("switch", { name: "Vectors" }).click();
   await click("Polyhedra");
   await expect(page.locator(".notice")).toContainText("18 polyhedra");
   await click("Export");
@@ -37,6 +38,8 @@ test("Polyhedra and high-resolution PNG, editable arrows and GIF", async ({
   await choose("Format", "SVG");
   const svg = (await download("Download SVG")).toString();
   expect(svg).toContain('id="displacement-arrows"');
+  expect(svg).toContain('mask="url(#arrow-visibility)"');
+  expect(svg).toContain('id="lattice-axes"');
   expect(svg).toContain("data:image/png;base64,");
   expect(svg).toContain('<path id="site-');
   await choose("Content", "Mode GIF");
@@ -77,4 +80,52 @@ test("Frozen phonon scan reopens its energy table on the same displacement grid"
   await expect(page.locator(".frozen")).toContainText("Imported energies");
   await page.getByLabel("End (Å)").fill("0.18");
   await expect(page.locator(".frozen")).not.toContainText("Imported energies");
+});
+
+test("Crystal exports inherit Vectors on each open and keep only the orientation marker", async ({
+  page,
+}) => {
+  const { click, choose, download } = controls(page);
+  const toggle = (name) => page.getByRole("switch", { name, exact: true });
+  const open = async () => {
+    await click("Export");
+    await choose("Content", "Crystal image");
+  };
+  await page.goto("/");
+  await expect(page.locator(".scene")).toBeVisible();
+  await click("View along c");
+  await expect(toggle("Vectors")).not.toBeChecked();
+  await open();
+  await expect(toggle("Displacement arrows")).not.toBeChecked();
+  await expect(toggle("Lattice axes")).toBeChecked();
+  await choose("Resolution", "300 dpi");
+  await choose("Format", "SVG");
+  const plain = (await download("Download SVG")).toString();
+  expect(plain).toContain('id="lattice-axes"');
+  for (const key of "abc") expect(plain).toContain(">" + key + "</text>");
+  expect(plain).not.toMatch(
+    /axisButtons|View along|displacement-arrows|arrow-visibility|id="site-/,
+  );
+  await toggle("Lattice axes").click();
+  expect((await download("Download SVG")).toString()).not.toContain(
+    'id="lattice-axes"',
+  );
+  await choose("Content", "Mode GIF");
+  await expect(toggle("Lattice axes")).not.toBeChecked();
+  await expect(toggle("Displacement arrows")).not.toBeChecked();
+  await click("Close");
+  await click("Reset camera");
+  await toggle("Vectors").click();
+  await open();
+  await expect(toggle("Displacement arrows")).toBeChecked();
+  await expect(toggle("Lattice axes")).toBeChecked();
+  const phase = page.getByLabel("Phase in degrees");
+  await expect(phase).toHaveValue("0");
+  await click("Auto phase");
+  await expect(phase).not.toHaveValue("0");
+  await click("Current frame");
+  await expect(phase).toHaveValue("0");
+  await toggle("Displacement arrows").click();
+  await click("Close");
+  await expect(toggle("Vectors")).toBeChecked();
 });
