@@ -456,7 +456,7 @@ export const sections = [
         name: "PerovPilot, VESTA and Jmol",
         swatches: "elements",
         description:
-          "VESTA and PerovPilot inspired the fractional display boundaries. PerovPilot’s palette module supplied the Jmol and VESTA colors from pymatgen, plus CPK and MOLCAS GV colors from mendeleev.",
+          "VESTA inspired the lattice-axis shortcuts and bicolor cylinder option. VESTA and PerovPilot inspired the fractional display boundaries. PerovPilot’s palette module supplied the Jmol and VESTA colors from pymatgen, plus CPK and MOLCAS GV colors from mendeleev.",
         license: "MIT for the adapted palette tables",
         links: [
           gh(

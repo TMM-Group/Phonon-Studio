@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { Scan } from "lucide-react";
 import { boundaryImages, repeatRange } from "./boundary.js";
 
 export default function Boundary({ m, p, change }) {
@@ -29,15 +30,20 @@ export default function Boundary({ m, p, change }) {
   // Repeats can be edited in the adjacent controls. In ordinary repeat mode
   // always show their current limits until a user edits the draft.
   return (
-    <section className="boundarySettings" aria-label="Display boundary">
-      <div className="field">
-        <b>Display boundary</b>
+    <section
+      className="settingsGroup boundarySettings"
+      aria-label="Display boundary"
+    >
+      <div className="settingsHead">
+        <h3>
+          <Scan />
+          Display boundary
+        </h3>
         <span>{p.ranges ? "Custom range" : "Supercell"}</span>
       </div>
       <p>
-        Fractional coordinates of the{" "}
-        {p.conventional ? "conventional" : "input"} cell. Negative and
-        fractional limits are allowed.
+        Set fractional limits in the displayed cell. Negative values are
+        allowed.
       </p>
       <div className="boundaryGrid">
         <span />
@@ -92,8 +98,8 @@ export default function Boundary({ m, p, change }) {
         </button>
       </div>
       <p>
-        Display only. Exported frozen-phonon structures use their own supercell.
-        Polyhedra may extend outside to complete coordination shells.
+        These limits only affect the view. Frozen-phonon exports use a separate
+        supercell.
       </p>
     </section>
   );

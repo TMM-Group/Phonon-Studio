@@ -38,7 +38,30 @@ export function conciseCell(cell) {
   const [a, b, c] = cell.lengths.map((t) => t.toFixed(4));
   if (a === b && b === c) return "a = b = c = " + a + " Å";
   if (a === b) return "a = b = " + a + " · c = " + c + " Å";
-  return "a " + a + " · b " + b + " · c " + c + " Å";
+  return "a = " + a + " · b = " + b + " · c = " + c + " Å";
+}
+export function conciseAngles(cell) {
+  return cell.angles
+    .map((v, i) => "αβγ"[i] + " = " + Number(v.toFixed(3)) + "°")
+    .join(" · ");
+}
+// Classify the cell behind the repeats. The number of sites in a file can
+// describe a primitive cell, a centered conventional cell, or a supercell.
+export function cellLabel(result, conventional = false) {
+  if (!result) return "";
+  const { display, originalSites, primitiveSites, sites } = result;
+  if (conventional) return display ? "Conventional cell" : "";
+  if (!primitiveSites || !originalSites || originalSites % primitiveSites)
+    return "";
+  if (originalSites === primitiveSites) return "Primitive cell";
+  // Site count alone cannot distinguish a conventional cell from a sheared
+  // supercell of equal volume. A validated signed permutation preserves axes.
+  if (originalSites === sites) {
+    if (!display) return "";
+    if (display.transform.every((row) => Math.hypot(...row) === 1))
+      return "Conventional cell";
+  }
+  return "Supercell";
 }
 export function analyzeInput(analyze, { lattice, types, pos }) {
   const codes = new Map([...new Set(types)].map((name, i) => [name, i + 1]));
@@ -57,6 +80,8 @@ export function analyzeInput(analyze, { lattice, types, pos }) {
     number: r.number,
     conventional: parameters([b.slice(0, 3), b.slice(3, 6), b.slice(6, 9)]),
     sites: r.std_cell.positions.length,
+    originalSites: types.length,
+    primitiveSites: r.prim_std_cell?.positions.length,
     precision: r.symprec,
     pearson: r.pearson_symbol,
   };

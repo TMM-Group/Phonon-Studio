@@ -1,6 +1,13 @@
 import React, { useEffect, useState } from "react";
 import { ChevronRight } from "lucide-react";
-import { symbol, parameters, conciseCell, crystalSystem } from "./symmetry.js";
+import {
+  symbol,
+  parameters,
+  conciseCell,
+  conciseAngles,
+  cellLabel,
+  crystalSystem,
+} from "./symmetry.js";
 
 const measured = new WeakMap();
 export function useSymmetry(m) {
@@ -44,9 +51,19 @@ export function Group({ number }) {
     </>
   );
 }
+// Wrap between measurements, keeping the equals sign with its value.
+function Measurements({ text }) {
+  return text.split(" · ").map((item, i) => (
+    <React.Fragment key={i}>
+      {i > 0 && " · "}
+      <span className="measurement">{item}</span>
+    </React.Fragment>
+  ));
+}
 export function CellLine({ m, result, open, catalog, conventional }) {
   const differs = catalog?.number && result && result.number !== catalog.number;
   const val = parameters(m.lattice);
+  const label = cellLabel(result, conventional);
   return (
     <button
       className="cellLine"
@@ -64,7 +81,7 @@ export function CellLine({ m, result, open, catalog, conventional }) {
           ) : result === undefined ? (
             "Analyzing…"
           ) : (
-            "Input cell"
+            "Undetermined"
           )}
         </span>
         {differs && (
@@ -76,15 +93,11 @@ export function CellLine({ m, result, open, catalog, conventional }) {
       </span>
       <span className="brief">
         <span>
-          <span className="basisLabel">
-            {conventional ? "Conventional" : "Input"} ·{" "}
-          </span>
-          {conciseCell(val)}
+          {label && <span className="basisLabel">{label}</span>}
+          <Measurements text={conciseCell(val)} />
         </span>
         <span className="cellAngles">
-          {val.angles
-            .map((v, i) => "αβγ"[i] + " " + Number(v.toFixed(3)) + "°")
-            .join(" · ")}
+          <Measurements text={conciseAngles(val)} />
         </span>
       </span>
       <ChevronRight size={15} />
@@ -118,6 +131,7 @@ function Metrics({ cell, sites, title }) {
   );
 }
 export function CellDetails({ m, s, result, conventional }) {
+  const original = cellLabel(result) || "Original cell";
   return (
     <div className="details">
       <div className="between">
@@ -165,7 +179,7 @@ export function CellDetails({ m, s, result, conventional }) {
         />
       )}
       <Metrics
-        title="Input cell"
+        title={original === "Conventional cell" ? "Original axes" : original}
         cell={parameters(m.lattice)}
         sites={m.types.length}
       />
@@ -173,7 +187,7 @@ export function CellDetails({ m, s, result, conventional }) {
         {result
           ? (conventional
               ? "The viewer uses conventional axes and the original interatomic distances."
-              : "The viewer uses the input cell.") +
+              : "The viewer uses the original axes.") +
             (result.display
               ? " Both sets of parameters preserve the supplied geometry."
               : " The conventional parameters are symmetry-standardized.")

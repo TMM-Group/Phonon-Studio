@@ -1,10 +1,6 @@
 .lineSettings {
   container-type: inline-size;
-  border-bottom: 1px solid var(--border);
-  margin-bottom: 13px;
-  padding-bottom: 13px;
 }
-.strokeTitle,
 .strokeToggle,
 .strokeExtra,
 .strokeColor {
@@ -12,35 +8,12 @@
   align-items: center;
   gap: 7px;
 }
-.strokeTitle {
-  justify-content: space-between;
-  margin-bottom: 6px;
-}
-.strokeTitle h3 {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 620;
-}
-.strokeTitle button {
-  gap: 6px;
-  font-size: 13px;
-  color: var(--mint);
-  min-height: 30px;
-}
-.strokeTitle button:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.strokeTitle button svg {
-  width: 15px;
-  height: 15px;
-}
 .strokeGroup {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 9px 12px;
-  padding: 9px 0 2px;
+  padding: 3px 0 0;
 }
 .strokeGroup + .strokeGroup {
   border-top: 1px solid var(--thin);
@@ -78,9 +51,9 @@
 .strokeFields {
   grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: 112px minmax(0, 1fr) 105px;
+  grid-template-columns: 154px minmax(0, 1fr) 103px;
   align-items: center;
-  gap: 15px;
+  gap: 12px;
 }
 .strokeFields select {
   width: 100%;
@@ -144,7 +117,7 @@
   font-size: 13px;
   margin-bottom: 0;
 }
-@container (max-width: 375px) {
+@container (max-width: 400px) {
   .strokeGroup {
     grid-template-columns: 1fr auto;
     gap: 8px;
@@ -154,8 +127,8 @@
     grid-row: 3;
   }
   .strokeFields {
-    grid-template-columns: 1fr 105px;
-    gap: 8px 12px;
+    grid-template-columns: minmax(0, 1fr) 96px;
+    gap: 8px 10px;
   }
   .strokeRange {
     grid-column: 1 / -1;

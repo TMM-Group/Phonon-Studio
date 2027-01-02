@@ -1,0 +1,196 @@
+/* Give every heading the same hierarchy, independent of the controls inside it. */
+dialog[aria-label="Structure settings"] {
+  --inset: clamp(15px, 4vw, 23px);
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+  scroll-padding-block: 76px;
+}
+dialog[aria-label="Structure settings"] .sheet {
+  padding: 0 var(--inset);
+}
+dialog[aria-label="Structure settings"] .modal-title,
+.settingsDone {
+  position: sticky;
+  z-index: 2;
+  margin: 0 calc(-1 * var(--inset));
+  padding: 13px var(--inset);
+  background: var(--raised);
+}
+dialog[aria-label="Structure settings"] .modal-title {
+  top: 0;
+  border-bottom: 1px solid var(--border);
+}
+.settingsDone {
+  bottom: 0;
+  border-top: 1px solid var(--border);
+}
+.settingsDone .btn {
+  margin: 0;
+  height: 38px;
+}
+.settingsGroup {
+  padding: 16px 0 18px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.settingsGroup + .settingsGroup {
+  border-top: 1px solid var(--border);
+}
+.settingsHead,
+.settingsHead h3,
+.cartesianViews {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.settingsHead {
+  justify-content: space-between;
+  min-height: 26px;
+  margin-bottom: 9px;
+  flex-wrap: wrap;
+}
+.settingsHead h3 {
+  font-size: 16px;
+  line-height: 1.35;
+  font-weight: 650;
+  letter-spacing: -0.25px;
+  margin: 0;
+  color: var(--text);
+}
+.settingsHead h3 svg {
+  width: 18px;
+  height: 18px;
+  color: var(--mint);
+  stroke-width: 1.85;
+}
+.settingsHead > span,
+.settingsGroup .field b {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.settingsHead > button:not(.toggle) {
+  font-weight: 520;
+  font-size: 13px;
+  gap: 5px;
+  min-height: 26px;
+  color: var(--mint);
+}
+.settingsHead > button:hover:not(.toggle) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.settingsHead > button svg {
+  width: 14px;
+  height: 14px;
+}
+.settingsGroup .field {
+  min-height: 30px;
+  margin: 6px 0;
+}
+.settingsGroup .field,
+.settingsGroup .strokeToggle,
+.settingsGroup .numbers,
+.settingsGroup .boundaryCheck,
+.settingsGroup .boundaryGrid b {
+  font-size: 14px;
+  font-weight: 500;
+}
+.settingsGroup .field select {
+  min-width: 178px;
+}
+.settingsGroup .numbers {
+  margin-top: 11px;
+  gap: clamp(10px, 4vw, 25px);
+}
+.settingsGroup .numbers label {
+  flex: 1;
+  min-width: 0;
+}
+.settingsGroup .numbers input {
+  width: 100%;
+  min-width: 0;
+}
+.settingsGroup p {
+  margin: 8px 0 12px;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.settingsGroup p:last-child {
+  margin-bottom: 0;
+}
+.settingsGroup .boundaryGrid small {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.settingsGroup input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--mint);
+  cursor: pointer;
+}
+.settingsGroup .boundaryActions .btn,
+.cartesianViews .btn {
+  font-size: 13px;
+  height: 34px;
+  padding: 0 14px;
+  font-weight: 550;
+}
+.settingsGroup .boundaryActions {
+  margin: 14px 0 10px;
+}
+.settingsGroup .boundaryCheck {
+  cursor: pointer;
+}
+.cartesianViews .btn {
+  min-width: 34px;
+  padding: 0 9px;
+}
+.cartesianViews {
+  gap: 6px;
+}
+@media (max-width: 410px) {
+  .settingsGroup .field select {
+    min-width: 0;
+    width: 174px;
+    padding: 0 28px 0 9px;
+    font-size: 13px;
+  }
+  .settingsGroup .field {
+    gap: 5px;
+  }
+  .settingsHead h3 {
+    font-size: 15px;
+    gap: 6px;
+  }
+  .settingsHead > span {
+    font-size: 12px;
+  }
+  .settingsHead > button:not(.toggle) {
+    font-size: 12px;
+  }
+  .settingsGroup .numbers {
+    gap: 12px;
+  }
+}
+@media (max-width: 350px) {
+  .settingsGroup .field,
+  .settingsGroup .strokeToggle,
+  .settingsGroup .boundaryCheck {
+    font-size: 13px;
+  }
+  .settingsGroup .field select {
+    width: 163px;
+  }
+  .settingsGroup .numbers {
+    gap: 8px;
+  }
+  .settingsGroup .strokeFields select {
+    font-size: 12px;
+    padding-left: 7px;
+    padding-right: 23px;
+  }
+}

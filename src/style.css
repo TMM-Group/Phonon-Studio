@@ -2370,11 +2370,6 @@ dialog.wide {
 .polyToggle[aria-pressed="true"] {
   border-color: color-mix(in srgb, var(--mint) 60%, var(--border));
 }
-.polySettings {
-  margin-top: 14px;
-  border-block: 1px solid var(--thin);
-  padding: 8px 0 0;
-}
 .notice {
   right: 18px;
   pointer-events: none;
@@ -2440,9 +2435,6 @@ dialog.wide {
   }
   .polyToggle {
     padding: 6px;
-  }
-  .polySettings .field select {
-    min-width: 92px;
   }
   .structure .paneltop {
     gap: 5px;
@@ -2538,12 +2530,6 @@ dialog.wide {
 .cellAngles {
   font-size: 0.92em;
   color: var(--muted);
-}
-.boundarySettings {
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-  padding: 13px 0;
-  margin: 15px 0;
 }
 .boundaryGrid {
   display: grid;
@@ -2737,6 +2723,20 @@ dialog.wide {
 .cellLine .basisLabel {
   color: var(--muted);
 }
+.cellLine .basisLabel::after {
+  content: " · ";
+}
+.cellLine .measurement {
+  white-space: nowrap;
+}
+@media (max-width: 375px) {
+  .cellLine .basisLabel {
+    display: block;
+  }
+  .cellLine .basisLabel::after {
+    content: none;
+  }
+}
 .nearestHint {
   position: absolute;
   top: 5px;
@@ -2750,10 +2750,6 @@ dialog.wide {
 }
 .nearestHint:hover {
   border-color: var(--mint);
-}
-dialog[aria-label="Structure settings"] .boundarySettings {
-  border-top: 0;
-  padding-top: 0;
 }
 @media (min-width: 1120px) {
   dialog[aria-label="Structure settings"] {

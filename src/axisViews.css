@@ -1,0 +1,76 @@
+/* Keep the direct-lattice controls together, clear of the element key. */
+.viewport .axisViews {
+  position: absolute;
+  left: 12px;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+.axisViews .axis {
+  position: static;
+  width: 64px;
+  height: 64px;
+}
+.axisButtons {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  pointer-events: auto;
+}
+.axisButtons button {
+  width: 30px;
+  height: 26px;
+  border-radius: 5px;
+  font-size: 15px;
+  font-style: italic;
+  font-weight: 600;
+  color: var(--sub);
+}
+.axisButtons button:hover {
+  color: var(--mint);
+  background: color-mix(in srgb, var(--mint) 9%, transparent);
+}
+.axisButtons button[aria-pressed="true"] {
+  color: var(--mint);
+  background: color-mix(in srgb, var(--mint) 19%, transparent);
+}
+.viewport .species {
+  max-width: min(75%, calc(100% - 216px));
+}
+@media (max-width: 560px), (max-height: 480px) {
+  .viewport .axisViews {
+    left: 5px;
+    gap: 3px;
+  }
+  .axisViews .axis {
+    width: 52px;
+    height: 52px;
+  }
+  .viewport .species {
+    gap: 6px 10px;
+    bottom: 17px;
+    max-width: calc(100% - 180px);
+  }
+}
+@media (pointer: coarse) {
+  .axisButtons button {
+    height: 32px;
+  }
+}
+
+@media (max-width: 350px) {
+  .axisButtons button {
+    width: 26px;
+  }
+  .viewport .species {
+    max-width: calc(100% - 164px);
+  }
+  .viewport .species span {
+    gap: 4px;
+  }
+}

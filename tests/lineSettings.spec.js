@@ -12,7 +12,23 @@ test("Line settings follow the cell basis, preview, toolbar and reset independen
   await expect(page.locator(".cellLine")).toContainText("F-43m (216)");
   await expect(scene).toHaveAttribute("data-atoms", "36");
   await click("Structure settings");
+  await expect(field("Display cell").locator("option:checked")).toHaveText(
+    "Primitive cell",
+  );
   await field("Display cell").selectOption("Conventional");
+  await expect(page.locator(".cellLine")).toContainText("Conventional cell");
+  await expect(page.locator(".cellAngles")).toHaveText(
+    "α = 90° · β = 90° · γ = 90°",
+  );
+  await field("Bond line style").selectOption({ label: "Bicolor cylinder" });
+  await expect(field("Color bonds by atom")).toBeChecked();
+  await expect(page.locator(".strokeSample linearGradient")).toHaveCount(2);
+  await field("Color bonds by atom").uncheck();
+  await expect(field("Bond line style")).toHaveValue("Cylinder");
+  await field("Color bonds by atom").check();
+  await expect(field("Bond line style")).toHaveValue("Bicolor cylinder");
+  await field("Bond line style").selectOption({ label: "Unicolor cylinder" });
+  await expect(field("Color bonds by atom")).not.toBeChecked();
   await expect(scene).toHaveAttribute("data-cell", "Conventional");
   await expect(scene).toHaveAttribute("data-atoms", "144");
   await expect(page.locator(".cellLine")).toContainText("5.6559 Å");
@@ -35,8 +51,17 @@ test("Line settings follow the cell basis, preview, toolbar and reset independen
   await expect(toggle).not.toBeChecked();
   await toggle.click();
   await expect(scene).toHaveAttribute("data-edges", "40");
-  await page.setViewportSize({ width: 360, height: 800 });
+  await page.setViewportSize({ width: 320, height: 800 });
   await click("Structure settings");
+  const headings = page.locator(".settingsHead h3");
+  await expect(headings).toHaveCount(6);
+  const styles = await headings.evaluateAll((els) =>
+    els.map((el) => {
+      const { fontSize, fontWeight, color } = getComputedStyle(el);
+      return [fontSize, fontWeight, color].join("/");
+    }),
+  );
+  expect(new Set(styles).size).toBe(1);
   await expect(field("Cell line style")).toHaveValue("Dashed");
   await expect(field("Bond line style")).toHaveValue("Dotted");
   expect(

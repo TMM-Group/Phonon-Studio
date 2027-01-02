@@ -137,7 +137,10 @@ test("Space-group search, cell details and no overlap with the 3D viewport", asy
     page.getByRole("button", { name, exact: true }).click();
   const line = page.locator(".cellLine");
   await expect(line).toContainText("F-43m (216)");
-  await expect(line).toContainText("Input");
+  await expect(line).toContainText("Primitive cell");
+  await expect(line.locator(".cellAngles")).toHaveText(
+    "α = 60° · β = 60° · γ = 60°",
+  );
   await expect(line).toContainText("3.9993 Å");
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 845 });

@@ -1,5 +1,8 @@
-import React, { useRef, useEffect, useMemo } from "react";
+import React, { useRef, useEffect, useMemo, useState } from "react";
 import { geometry, camera, fit } from "./crystal.js";
+import { direction, dragView, viewAlong } from "./axisViews.js";
+import { dot } from "./data.js";
+import "./axisViews.css";
 import { bondLimit } from "./bonds.js";
 import { withPolyhedra } from "./polyhedra.js";
 import { renderer } from "./render.js";
@@ -31,6 +34,7 @@ export function useCrystalGeometry(m, p) {
 }
 export default function Crystal({
   m,
+  lattice = m.lattice,
   g,
   vector: mode,
   p,
@@ -39,19 +43,22 @@ export default function Crystal({
   showNearest,
 }) {
   const initial = p.conventional || !m.vectors ? oblique : view;
+  const [aligned, setAligned] = useState(null);
+  const directions = useMemo(() => lattice.map(direction), [lattice]);
   const holder = useRef(),
     canvas = useRef(),
     axis = useRef(),
     eng = useRef(),
-    angle = useRef([...initial]),
+    rotation = useRef(camera(...initial)),
     zoom = useRef(1),
     tick = useRef(0);
   const [w, h] = useSize(holder);
   useEffect(() => {
-    angle.current = [...initial];
+    rotation.current = camera(...initial);
+    setAligned(null);
     zoom.current = 1;
     tick.current = 0;
-  }, [m, initial]);
+  }, [m, initial, lattice]);
   useEffect(() => {
     const engine = renderer(canvas.current);
     eng.current = engine;
@@ -82,47 +89,84 @@ export default function Crystal({
     const axisInk = style.color;
     const hues =
       style.colorScheme === "light"
-        ? ["#be374a", "#2255bd", "#007a60"]
-        : ["#fe7984", "#559ffc", "#56ecc6"];
+        ? ["#be374a", "#007a60", "#2255bd"]
+        : ["#fe7984", "#56ecc6", "#559ffc"];
     const axes = () => {
       const ctx = axis.current.getContext("2d");
       ctx.clearRect(0, 0, 160, 160);
-      ctx.font = "600 22px sans-serif";
+      ctx.font = "italic 600 29px sans-serif";
       ctx.textAlign = "center";
-      for (let j of [0, 1, 2].sort((a, b) => rot[2][a] - rot[2][b])) {
-        const x = rot[0][j] * 51,
-          y = -rot[1][j] * 51;
+      ctx.textBaseline = "middle";
+      const projected = directions
+        .map((v, j) => ({
+          j,
+          x: dot(v, rot[0]) * 50,
+          y: -dot(v, rot[1]) * 50,
+          depth: dot(v, rot[2]),
+        }))
+        .sort((a, b) => a.depth - b.depth);
+      const labels = [];
+      let endOn;
+      for (const { j, x, y } of projected) {
+        // When an axis points at the viewer, indicate it at the origin
+        // rather than drawing an arbitrary arrow from round-off noise.
+        const length = Math.hypot(x, y);
+        if (length < 10) {
+          endOn = j;
+          continue;
+        }
         const s = Math.atan2(y, x);
+        const tip = Math.min(14, length * 0.62);
         ctx.strokeStyle = ctx.fillStyle = hues[j];
         ctx.lineWidth = 4;
         ctx.beginPath();
-        ctx.moveTo(75, 87);
-        ctx.lineTo(75 + x, 87 + y);
+        ctx.moveTo(80, 80);
+        ctx.lineTo(80 + x, 80 + y);
         ctx.stroke();
         ctx.beginPath();
-        ctx.moveTo(75 + x, 87 + y);
+        ctx.moveTo(80 + x, 80 + y);
         for (let d of [-0.5, 0.5])
           ctx.lineTo(
-            75 + x - 14 * Math.cos(s + d),
-            87 + y - 14 * Math.sin(s + d),
+            80 + x - tip * Math.cos(s + d),
+            80 + y - tip * Math.sin(s + d),
           );
         ctx.fill();
-        ctx.fillStyle = axisInk;
-        ctx.fillText(
-          "xyz"[j],
-          75 + x + 13 * Math.cos(s),
-          94 + y + 13 * Math.sin(s),
-        );
+        let angle = s;
+        const reach = Math.max(34, length + 15);
+        for (let n = 0; n < 7; n++) {
+          const px = 80 + reach * Math.cos(angle);
+          const py = 80 + reach * Math.sin(angle);
+          if (!labels.some((l) => Math.hypot(l.px - px, l.py - py) < 22)) {
+            labels.push({ j, px, py });
+            break;
+          }
+          angle = s + (n % 2 ? -1 : 1) * (1 + Math.floor(n / 2)) * 0.39;
+        }
       }
+      ctx.fillStyle = axisInk;
+      for (const { j, px, py } of labels) ctx.fillText("abc"[j], px, py);
       ctx.beginPath();
-      ctx.arc(75, 87, 6, 0, 7);
+      ctx.arc(80, 80, endOn == null ? 5 : 15, 0, 2 * Math.PI);
+      if (endOn != null) ctx.fillStyle = hues[endOn];
       ctx.fill();
+      if (endOn != null) {
+        ctx.fillStyle = style.colorScheme === "light" ? "#fff" : "#0e1520";
+        ctx.fillText("abc"[endOn], 80, 80);
+      }
     };
+    // Count the padding already supplied by fit before reserving room
+    // for the bottom axis controls and element legend.
+    const footer =
+      Math.min(
+        h * 0.14,
+        Math.max(0, axis.current.clientHeight - 6 - 0.065 * h),
+      ) * dpr;
     const paint = () => {
       if (dirty) {
-        rot = camera(...angle.current);
-        box = fit(g.poly?.fit ?? g, rot, el.width, el.height, p.cell);
+        rot = rotation.current;
+        box = fit(g.poly?.fit ?? g, rot, el.width, el.height - footer, p.cell);
         box[0] *= zoom.current;
+        if (footer) box[2] -= footer / (2 * box[0]);
         axes();
         dirty = false;
       }
@@ -172,16 +216,21 @@ export default function Crystal({
     });
     observer.observe(el);
     document.addEventListener("visibilitychange", sync);
-    const reset = (v = initial) => {
-      angle.current = [...v];
+    const orient = (frame, index = null) => {
+      rotation.current = frame;
+      setAligned(index);
       zoom.current = 1;
       dirty = true;
       paint();
     };
+    const reset = (v = initial) => orient(camera(...v));
     const move = (e) => {
       if (!drag) return;
-      angle.current[0] += (e.clientX - drag[0]) * 0.009;
-      angle.current[1] += (e.clientY - drag[1]) * 0.009;
+      const dx = e.clientX - drag[0],
+        dy = e.clientY - drag[1];
+      if (!dx && !dy) return;
+      rotation.current = dragView(rotation.current, dx * 0.009, dy * 0.009);
+      setAligned(null);
       drag = [e.clientX, e.clientY];
       dirty = true;
       schedule();
@@ -205,12 +254,13 @@ export default function Crystal({
     el.addEventListener("wheel", wheel, { passive: false });
     api.current = {
       reset,
+      align: (index) => orient(viewAlong(lattice, index), index),
       canvas: el,
       gpu: eng.current.gpu,
       bondCount: (g.poly?.fit ?? g).bonds.length / 2,
       scene: () => ({
         g,
-        rot: camera(...angle.current),
+        rot: rotation.current,
         zoom: zoom.current,
         phase: tick.current,
         p,
@@ -227,7 +277,7 @@ export default function Crystal({
       cancelAnimationFrame(raf);
       el.removeEventListener("wheel", wheel);
     };
-  }, [w, h, g, mode, p, api]);
+  }, [w, h, g, mode, p, api, initial, lattice, directions]);
   const warning = (g.poly?.fit ?? g).bondWarning;
   return (
     <div ref={holder} className="viewport">
@@ -245,7 +295,38 @@ export default function Crystal({
         }
         aria-label="Drag to rotate, scroll to zoom, double-click to reset"
       />
-      <canvas ref={axis} className="axis" width="160" height="160" />
+      <div className="axisViews">
+        <canvas
+          ref={axis}
+          className="axis"
+          width="160"
+          height="160"
+          aria-hidden="true"
+        />
+        <div
+          className="axisButtons"
+          role="group"
+          aria-label="View along lattice axis"
+        >
+          {["a", "b", "c"].map((axisName, index) => (
+            <button
+              type="button"
+              key={axisName}
+              aria-pressed={aligned === index}
+              aria-label={"View along " + axisName}
+              title={
+                "View along " +
+                axisName +
+                " · " +
+                ["[100]", "[010]", "[001]"][index]
+              }
+              onClick={() => api.current?.align(index)}
+            >
+              {axisName}
+            </button>
+          ))}
+        </div>
+      </div>
       <div className="species">
         {g.types.map((t) => (
           <span key={t}>

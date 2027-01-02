@@ -65,11 +65,10 @@ import { bondLimit, defaultCutoff } from "./bonds.js";
 import { units } from "./data.js";
 import { countAtoms } from "./crystal.js";
 import { displayMode } from "./displayCell.js";
-import LineSettings, { lineDefaults } from "./LineSettings.jsx";
+import { lineDefaults } from "./LineSettings.jsx";
 import { boundaryImages, repeatRange } from "./boundary.js";
-import { paletteNames } from "./crystalPalette.js";
-import Boundary from "./Boundary.jsx";
-import { defaultCenter, polyLimit } from "./polyhedra.js";
+import StructureSettings from "./StructureSettings.jsx";
+import { polyLimit } from "./polyhedra.js";
 import {
   sources,
   record,
@@ -115,21 +114,22 @@ function Range({ id, label, value, min, max, step, set }) {
     />
   );
 }
-function Toggle({ label, on, set, disabled }) {
+function Toggle({ label, on, set, disabled, compact }) {
   return (
     <button
       className="toggle"
       disabled={disabled}
       role="switch"
+      aria-label={compact ? label : undefined}
       aria-checked={on}
       onClick={() => set(!on)}
     >
-      {label}
+      {!compact && label}
       <i />
     </button>
   );
 }
-function Select({ value, set, options, label, disabled }) {
+function Select({ value, set, options, label, disabled, labels }) {
   return (
     <label className="select">
       <select
@@ -139,7 +139,9 @@ function Select({ value, set, options, label, disabled }) {
         onChange={(e) => set(e.target.value)}
       >
         {options.map((v) => (
-          <option key={v}>{v}</option>
+          <option key={v} value={v}>
+            {labels?.[v] ?? v}
+          </option>
         ))}
       </select>
       <ChevronDown size={16} />
@@ -773,11 +775,15 @@ function Docs({ m, s, api, close }) {
       </p>
       <h3>Crystal figures</h3>
       <p>
-        Under Structure settings → Line styles, set the cell outline and bond
-        appearance separately. The Internal cell edges option divides the
-        supercell into individual cells. Color bonds by atom splits each bond at
-        its midpoint. Use Display boundary → Include upper faces, then Apply
-        range, to show periodic copies on the upper faces.
+        Use a, b or c beside the orientation indicator to view the crystal along
+        a lattice vector. The axes follow the displayed cell. For Cartesian
+        directions, open Structure settings → Cartesian view.
+      </p>
+      <p>
+        Under Structure settings → Line styles, choose Bicolor cylinder to split
+        the bond at its midpoint using the two atoms’ colors. Enable Internal
+        cell edges to outline each repeat. Use Display boundary → Include upper
+        faces, then Apply range, to show periodic copies on the upper faces.
       </p>
       <p>
         In Bond pairs, uncheck unwanted element pairs or set inclusive distance
@@ -1448,6 +1454,7 @@ function App() {
                     />
                     <Crystal
                       m={m}
+                      lattice={shown.lattice}
                       g={geometry}
                       p={viewing}
                       vector={motion}
@@ -1772,178 +1779,24 @@ function App() {
             />
           )}
           {modal === "Structure settings" && (
-            <>
-              <div className="field">
-                Display cell
-                {symmetry?.display ? (
-                  <Select
-                    label="Display cell"
-                    value={conventional ? "Conventional" : "Input"}
-                    options={["Input", "Conventional"]}
-                    set={chooseBasis}
-                  />
-                ) : (
-                  <b>Input</b>
-                )}
-              </div>
-              <div className="field">
-                Supercell <b>{displayAtoms.toLocaleString("en-US")} atoms</b>
-              </div>
-              <div className="numbers">
-                {p.reps.map((x, i) => (
-                  <label key={i}>
-                    {"abc"[i]}
-                    <input
-                      aria-label={"Repeat " + "abc"[i]}
-                      type="number"
-                      min="1"
-                      max="60"
-                      value={x}
-                      onChange={(e) => {
-                        const r = p.reps.slice();
-                        r[i] = Math.max(
-                          1,
-                          Math.min(60, Math.trunc(+e.target.value)),
-                        );
-                        if (repeatFits(r)) set("reps", r);
-                      }}
-                    />
-                  </label>
-                ))}
-              </div>
-              <p>
-                Up to 100,000 displayed atoms. Bonds are hidden above 24,000
-                atoms.
-              </p>
-              <LineSettings p={p} change={change} colors={geometry?.colors} />
-              <Boundary
-                key={p.reps.join(",") + conventional}
-                m={shown}
-                p={viewing}
-                change={change}
-              />
-              <div className="field">
-                Element colors
-                <Select
-                  label="Element color scheme"
-                  value={p.scheme}
-                  options={paletteNames}
-                  set={(v) => set("scheme", v)}
-                />
-              </div>
-              <div className="field">
-                Atom radius <b>{p.radius.toFixed(2)}×</b>
-              </div>
-              <Range
-                label="Atom radius"
-                value={p.radius}
-                set={(v) => set("radius", v)}
-                min={0.4}
-                max={1.6}
-                step={0.05}
-              />
-              <button
-                type="button"
-                className="btn outline full bondSettings"
-                onClick={() => open("Bond pairs")}
-              >
-                <Waypoints /> Bond pairs
-              </button>
-              {!viewing.polyhedra && (
-                <>
-                  <div className="field">
-                    Auto cutoff <b>{p.cutoff.toFixed(2)}× covalent radii</b>
-                  </div>
-                  <Range
-                    label="Bond cutoff"
-                    value={p.cutoff}
-                    set={(v) => set("cutoff", v)}
-                    min={0.75}
-                    max={1.5}
-                    step={0.01}
-                  />
-                </>
-              )}
-              <div className="polySettings">
-                <div className="field">
-                  <Toggle
-                    label="Polyhedra"
-                    on={p.polyhedra && allowPoly}
-                    set={(v) => set("polyhedra", v)}
-                    disabled={!allowPoly}
-                  />
-                  <Select
-                    label="Central element"
-                    value={p.polyCenter || defaultCenter(m)}
-                    disabled={!allowPoly}
-                    options={[...new Set(m.types)]}
-                    set={(v) =>
-                      change((prev) => ({
-                        ...prev,
-                        polyCenter: v,
-                        polyhedra: true,
-                      }))
-                    }
-                  />
-                </div>
-                {allowPoly && p.polyhedra ? (
-                  <>
-                    <div className="field">
-                      Neighbor shell
-                      <b>{p.polyShell.toFixed(2)}× nearest distance</b>
-                    </div>
-                    <Range
-                      label="Neighbor shell"
-                      value={p.polyShell}
-                      set={(v) => set("polyShell", v)}
-                      min={1}
-                      max={1.5}
-                      step={0.01}
-                    />
-                    <div className="field">
-                      Face opacity<b>{Math.round(p.polyOpacity * 100)}%</b>
-                    </div>
-                    <Range
-                      label="Face opacity"
-                      value={p.polyOpacity}
-                      set={(v) => set("polyOpacity", v)}
-                      min={0.08}
-                      max={0.8}
-                      step={0.01}
-                    />
-                  </>
-                ) : null}
-                <p>
-                  {allowPoly
-                    ? "Choose a central element. Periodic images complete the shell. Bonds connect the center to its neighbors."
-                    : "Reduce the displayed structure to 4,000 atoms or fewer to enable polyhedra."}
-                </p>
-              </div>
-              <div className="field">
-                View along{" "}
-                {["x", "y", "z"].map((x, j) => (
-                  <button
-                    className="btn outline"
-                    key={x}
-                    onClick={() => {
-                      api.current.reset(
-                        [
-                          [-Math.PI / 2, 0, 0],
-                          [Math.PI, 0, 0],
-                          [0, Math.PI / 2, 0],
-                        ][j],
-                      );
-                      open("");
-                    }}
-                  >
-                    {x}
-                  </button>
-                ))}
-              </div>
-              <button className="btn primary full" onClick={() => open("")}>
-                Done
-              </button>
-            </>
+            <StructureSettings
+              model={shown}
+              p={viewing}
+              colors={geometry?.colors}
+              {...{
+                symmetry,
+                allowPoly,
+                change,
+                set,
+                chooseBasis,
+                repeatFits,
+                api,
+                open,
+                Select,
+                Range,
+                Toggle,
+              }}
+            />
           )}
           {modal === "Select mode" && (
             <form

@@ -1,5 +1,5 @@
 import React, { useId } from "react";
-import { ChevronDown, RotateCcw } from "lucide-react";
+import { ChevronDown, RotateCcw, PenLine } from "lucide-react";
 import "./lineSettings.css";
 
 export const lineDefaults = {
@@ -33,7 +33,7 @@ const lineTypes = {
     visible: "bonds",
     extra: "bondSplit",
     extraLabel: "Color bonds by atom",
-    styles: ["Cylinder", "Line", "Dashed", "Dotted"],
+    styles: ["Cylinder", "Bicolor cylinder", "Line", "Dashed", "Dotted"],
     widthLabel: "Bond diameter",
     min: 0.03,
     max: 0.5,
@@ -118,6 +118,15 @@ function LineGroup({ type, p, update, colors }) {
   const color = p[type + "Color"];
   const width = p[type + "Width"];
   const bond = type === "bond";
+  // Both the VESTA-style preset and the atom-color checkbox drive the
+  // same rendering state, including exported figures.
+  const preset =
+    bond && style === "Cylinder" && p.bondSplit ? "Bicolor cylinder" : style;
+  const selectStyle = (next) => {
+    if (bond && (next === "Bicolor cylinder" || next === "Cylinder"))
+      update({ bondStyle: "Cylinder", bondSplit: next === "Bicolor cylinder" });
+    else update({ [type + "Style"]: next });
+  };
   const value = width.toFixed(bond ? 2 : 1) + " " + unit;
   return (
     <div role="group" aria-label={title} className="strokeGroup">
@@ -150,11 +159,13 @@ function LineGroup({ type, p, update, colors }) {
         <label className="select">
           <select
             aria-label={label + " style"}
-            value={style}
-            onChange={(e) => update({ [type + "Style"]: e.target.value })}
+            value={preset}
+            onChange={(e) => selectStyle(e.target.value)}
           >
             {styles.map((name) => (
-              <option key={name}>{name}</option>
+              <option key={name} value={name}>
+                {name === "Cylinder" ? "Unicolor cylinder" : name}
+              </option>
             ))}
           </select>
           <ChevronDown size={15} aria-hidden="true" />
@@ -202,7 +213,7 @@ function LineGroup({ type, p, update, colors }) {
               })
             }
           />
-          {bond && p.bondSplit ? "Pick solid" : color.toUpperCase()}
+          {bond && p.bondSplit ? "Set color" : color.toUpperCase()}
         </label>
       </div>
     </div>
@@ -212,9 +223,12 @@ function LineGroup({ type, p, update, colors }) {
 export default function LineSettings({ p, change, colors }) {
   const update = (patch) => change((prev) => ({ ...prev, ...patch }));
   return (
-    <section className="lineSettings" aria-label="Line styles">
-      <div className="strokeTitle">
-        <h3>Line styles</h3>
+    <section className="settingsGroup lineSettings" aria-label="Line styles">
+      <div className="settingsHead">
+        <h3>
+          <PenLine />
+          Line styles
+        </h3>
         <button
           type="button"
           aria-label="Reset line styles"
